@@ -377,6 +377,9 @@
         <configuration>
           <updatePomFile>true</updatePomFile>
           <flattenMode>oss</flattenMode>
+          <!-- Flatten 1.10.0 moved .flattened-pom.xml to target/. The published-POM test of this
+               repository reads it from the module directory, as before. -->
+          <outputDirectory>${project.basedir}</outputDirectory>
           <!-- The 'oss' mode keeps distributionManagement, and a consumer has no use for it.
                This POM names none any more, because the snapshots go to Maven Central through
                the profile 'central-portal' of the parent. The line stays, so that a
