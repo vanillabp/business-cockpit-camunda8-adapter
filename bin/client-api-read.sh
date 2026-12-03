@@ -71,13 +71,15 @@ awk '/^```/ { inside = !inside; next } inside { print }' "$work/reports" \
   | sort -u > "$work/classes"
 
 # Where this repository uses one of them: a file which names the class, or which imports its
-# whole package. Generated sources are not ours, so target/ stays out.
+# whole package. Generated sources are not ours, so target/ stays out. The workflow checks the
+# Camunda 8 adapter out into .camunda8-adapter inside this repository, and that code is not ours
+# either.
 : > "$work/uses"
 while read -r class; do
   [ -n "$class" ] || continue
   package="${class%.*}"
-  { grep -rlF --include='*.java' --exclude-dir=target "$class" "$here" || true
-    grep -rlF --include='*.java' --exclude-dir=target "import ${package}.*;" "$here" || true
+  { grep -rlF --include='*.java' --exclude-dir=target --exclude-dir=.camunda8-adapter "$class" "$here" || true
+    grep -rlF --include='*.java' --exclude-dir=target --exclude-dir=.camunda8-adapter "import ${package}.*;" "$here" || true
   } | sort -u | while read -r file; do
     source_package="$(sed -n 's|^package \([^;]*\);.*|\1|p' "$file" | head -n 1)"
     echo "${source_package} ${class##*.}"
