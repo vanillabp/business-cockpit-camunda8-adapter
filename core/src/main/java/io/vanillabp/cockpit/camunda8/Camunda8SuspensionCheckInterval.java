@@ -4,14 +4,23 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
+
+import io.vanillabp.cockpit.extension.config.IsoDuration;
 
 /**
  * Reads <code>vanillabp.adapters.&lt;id&gt;.cockpit.suspension-check-interval</code>, the one
  * configuration key of this extension. Both platform modules hand the raw text here, so a value
- * which is no span of time gets the same message on Spring Boot and on Quarkus.
+ * which is no ISO-8601 duration gets the same message on Spring Boot and on Quarkus.
+ * <p>
+ * The key takes an ISO-8601 duration only, such as <code>PT30M</code>, like every key of the
+ * Business Cockpit which holds a time. Spring Boot reads a bare number as milliseconds and Quarkus
+ * as seconds, so a bare number or a short form ends the start, and the message shows the ISO form
+ * of what was probably meant. <code>PT0S</code> switches the check off. See decision 41 in the
+ * repository's DECISIONS.md.
  * <p>
  * The key belongs to the section of a Camunda 8 adapter id, because the check runs once per
  * cluster. A <code>cockpit</code> section under an adapter id of another type is read by
@@ -21,6 +30,9 @@ public final class Camunda8SuspensionCheckInterval {
 
   /** How often a cluster is asked when the application says nothing. */
   public static final Duration DEFAULT = Duration.ofHours(1);
+
+  /** <code>0</code>, the value which switched the check off before the key took ISO-8601 only. */
+  private static final Pattern A_BARE_ZERO = Pattern.compile("[+-]?0+");
 
   private Camunda8SuspensionCheckInterval() {
   }
@@ -45,8 +57,8 @@ public final class Camunda8SuspensionCheckInterval {
    * @param configured The raw value by adapter id, for every adapter id which carries the key
    * @param camunda8AdapterIds The configured adapter ids of type <code>camunda8</code>
    * @return How often each cluster is asked, {@link #DEFAULT} where nothing is configured
-   * @throws IllegalStateException Where a value is no span of time, is negative, or stands at an
-   *           adapter id which is no Camunda 8 adapter
+   * @throws IllegalStateException Where a value is no ISO-8601 duration, is negative or shorter
+   *           than one millisecond, or stands at an adapter id which is no Camunda 8 adapter
    */
   public static Camunda8CockpitSettings settingsOf(
       final Map<String, String> configured,
@@ -64,8 +76,9 @@ public final class Camunda8SuspensionCheckInterval {
    * @param camunda8AdapterIds The configured adapter ids of type <code>camunda8</code>
    * @return The interval by adapter id, for those which carry the key.
    *         {@link Duration#ZERO} means switched off
-   * @throws IllegalStateException Where a value is no span of time, is negative, or stands at an
-   *           adapter id which is no Camunda 8 adapter. The message names every such key
+   * @throws IllegalStateException Where a value is no ISO-8601 duration, is negative or shorter
+   *           than one millisecond, or stands at an adapter id which is no Camunda 8 adapter. The
+   *           message names every such key
    */
   public static Map<String, Duration> intervalsOf(
       final Map<String, String> configured,
@@ -90,24 +103,13 @@ public final class Camunda8SuspensionCheckInterval {
                         .formatted(keyOf(adapterId), String.join(", ", camunda8AdapterIds.stream().sorted().toList())));
             return;
           }
-          try {
-            final var interval = parse(value.trim());
-            if (interval.isNegative()) {
-              defects
-                  .add(
-                      "  - '%s' is '%s'. Write a span of time greater than zero, or 0 to switch the check off."
-                          .formatted(keyOf(adapterId), value));
-              return;
-            }
-            intervals.put(adapterId, interval);
-          } catch (final RuntimeException e) {
-            defects
-                .add(
-                    """
-                          - '%s' is '%s', which is no span of time. Write it as ISO-8601 ('PT1H') or with a \
-                        unit ('30m', '1h', '90s'), or 0 to switch the check off."""
-                        .formatted(keyOf(adapterId), value));
+          final var defect = whatIsWrongWith(keyOf(adapterId), value.trim());
+          if (defect.isPresent()) {
+            defects.add("  - "
+                + defect.get());
+            return;
           }
+          intervals.put(adapterId, IsoDuration.parse(value));
         });
     if (!defects.isEmpty()) {
       throw new IllegalStateException(
@@ -121,31 +123,33 @@ public final class Camunda8SuspensionCheckInterval {
   }
 
   /**
-   * A span of time as both platforms let one be written: ISO-8601 (<code>PT1H</code>), a number
-   * with a unit (<code>30m</code>, <code>1h</code>) or a plain number of milliseconds.
+   * Says what is wrong with an interval. It takes the rule of every key of the Business Cockpit
+   * which holds a time ({@link IsoDuration}): an ISO-8601 duration only, so a bare number or a
+   * short form like <code>1h</code> gets a message with the ISO form. This key adds two things.
+   * <code>PT0S</code> switches the check off, so a bare <code>0</code> gets a message which names
+   * <code>PT0S</code>. And the check runs on a schedule which counts milliseconds, so a duration
+   * above zero but below one millisecond would never run.
    */
-  private static Duration parse(
+  private static Optional<String> whatIsWrongWith(
+      final String key,
       final String value) {
 
-    final var lower = value.toLowerCase(Locale.ROOT);
-    if (lower.startsWith("p") || lower.startsWith("-p")) {
-      return Duration.parse(lower);
+    if (A_BARE_ZERO.matcher(value).matches()) {
+      return Optional
+          .of("'%s' is %s, a number without a unit. Write 'PT0S' to switch the check off, or an ISO-8601 duration such as 'PT1H'."
+              .formatted(key, value));
     }
-    for (final var unit : new String[]{
-        "ms", "s", "m", "h", "d"
-    }) {
-      if (lower.endsWith(unit)) {
-        final var amount = Long.parseLong(lower.substring(0, lower.length() - unit.length()).trim());
-        return switch (unit) {
-          case "ms" -> Duration.ofMillis(amount);
-          case "s" -> Duration.ofSeconds(amount);
-          case "m" -> Duration.ofMinutes(amount);
-          case "h" -> Duration.ofHours(amount);
-          default -> Duration.ofDays(amount);
-        };
-      }
+    final var defect = IsoDuration.whatIsWrongWith(key, value, IsoDuration.Lowest.ZERO);
+    if (defect.isPresent()) {
+      return defect;
     }
-    return Duration.ofMillis(Long.parseLong(lower));
+    final var interval = IsoDuration.parse(value);
+    if (!interval.isZero() && (interval.toMillis() < 1)) {
+      return Optional
+          .of("'%s' is '%s', which is shorter than one millisecond. Write 'PT0S' to switch the check off, or an ISO-8601 duration such as 'PT1H'."
+              .formatted(key, value));
+    }
+    return Optional.empty();
 
   }
 

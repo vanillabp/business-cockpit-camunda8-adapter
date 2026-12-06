@@ -23,7 +23,7 @@ import io.smallrye.config.ConfigMapping;
  * </pre>
  *
  * It is declared as text and read by {@code Camunda8SuspensionCheckInterval} in the core, so a
- * value which is no span of time gets the same message here and on Spring Boot.
+ * value which is no ISO-8601 duration gets the same message here and on Spring Boot.
  * <p>
  * The mapping is not <code>&#64;StaticInitSafe</code>, like the Business Cockpit's own overlay:
  * an overlay belongs in the same phase as the platform's mapping it overlays.
@@ -79,8 +79,8 @@ public interface Camunda8CockpitOverlayProperties {
   interface Cockpit {
 
     /**
-     * How often the Business Cockpit asks the cluster which workflows are suspended. 0 switches
-     * the check off. The default is one hour.
+     * How often the Business Cockpit asks the cluster which workflows are suspended, as an
+     * ISO-8601 duration. <code>PT0S</code> switches the check off. The default is one hour.
      *
      * @return The interval, as written
      */
