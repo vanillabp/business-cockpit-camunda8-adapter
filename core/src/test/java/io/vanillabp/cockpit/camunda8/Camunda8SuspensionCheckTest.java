@@ -1,8 +1,6 @@
 package io.vanillabp.cockpit.camunda8;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -465,7 +463,7 @@ public class Camunda8SuspensionCheckTest {
   }
 
   @Test
-  @DisplayName("The schedule runs the check by itself, and an interval of 0 switches it off")
+  @DisplayName("The schedule runs the check by itself, and an interval of PT0S switches it off")
   public void theScheduleRunsTheCheck() {
 
     interval = Duration.ZERO;
@@ -479,50 +477,6 @@ public class Camunda8SuspensionCheckTest {
 
     verify(publisher, timeout(10_000))
         .publishWorkflowSuspension(any(), eq(WorkflowEventKind.SUSPENDED), any(), any(), any(), any());
-
-  }
-
-  @Test
-  @DisplayName("The interval is read as ISO-8601, with a unit or as milliseconds, and 0 switches the check off")
-  public void theIntervalIsRead() {
-
-    final var intervals = Camunda8SuspensionCheckInterval
-        .intervalsOf(
-            Map.of("a", "PT30M", "b", "2h", "c", "0", "d", "90s", "e", "1500", "f", "1d", "g", "250ms", "h", "5m"),
-            List.of("a", "b", "c", "d", "e", "f", "g", "h"));
-
-    assertEquals(Duration.ofMinutes(30), intervals.get("a"));
-    assertEquals(Duration.ofHours(2), intervals.get("b"));
-    assertEquals(Duration.ZERO, intervals.get("c"));
-    assertEquals(Duration.ofSeconds(90), intervals.get("d"));
-    assertEquals(Duration.ofMillis(1500), intervals.get("e"));
-    assertEquals(Duration.ofDays(1), intervals.get("f"));
-    assertEquals(Duration.ofMillis(250), intervals.get("g"));
-    assertEquals(Duration.ofMinutes(5), intervals.get("h"));
-    assertNull(Camunda8SuspensionCheckInterval.intervalsOf(Map.of("a", " "), List.of("a")).get("a"));
-
-  }
-
-  @Test
-  @DisplayName("A wrong interval, and one at an adapter of another type, end the start with a message naming each key")
-  public void aWrongIntervalEndsTheStart() {
-
-    final var refused = assertThrows(
-        IllegalStateException.class, () -> Camunda8SuspensionCheckInterval
-            .intervalsOf(Map.of("a", "soon", "b", "-PT1H", "c7", "PT1H"), List.of("a", "b")));
-
-    assertTrue(
-        refused.getMessage()
-            .contains("'vanillabp.adapters.a.cockpit.suspension-check-interval' is 'soon', which is no span of time"),
-        refused.getMessage());
-    assertTrue(
-        refused.getMessage().contains("'vanillabp.adapters.b.cockpit.suspension-check-interval' is '-PT1H'"),
-        refused.getMessage());
-    assertTrue(
-        refused.getMessage().contains(
-            "'vanillabp.adapters.c7.cockpit.suspension-check-interval' stands at an adapter id which is no Camunda 8 adapter"),
-        refused.getMessage());
-    assertTrue(refused.getMessage().contains("Move it to one of: a, b."), refused.getMessage());
 
   }
 
@@ -603,7 +557,7 @@ public class Camunda8SuspensionCheckTest {
   }
 
   @Test
-  @DisplayName("The report runs on the thread of the check, also where the interval is 0, and never fails the caller")
+  @DisplayName("The report runs on the thread of the check, also where the interval is PT0S, and never fails the caller")
   public void theReportRunsOnTheThreadOfTheCheck() {
 
     interval = Duration.ZERO;

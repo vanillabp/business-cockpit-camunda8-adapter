@@ -226,7 +226,7 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
     if (interval.isZero()) {
       logger
           .info(
-              "Camunda8[{}]: the Business Cockpit does not check for suspended workflows, because '{}' is 0. A workflow somebody suspends keeps showing its tasks as open in the cockpit",
+              "Camunda8[{}]: the Business Cockpit does not check for suspended workflows, because '{}' is PT0S. A workflow somebody suspends keeps showing its tasks as open in the cockpit",
               adapterId, Camunda8SuspensionCheckInterval.keyOf(adapterId));
       return;
     }
@@ -241,7 +241,7 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
                     () -> check(adapterId), firstRun.toMillis(), interval.toMillis(), TimeUnit.MILLISECONDS));
     logger
         .info(
-            "Camunda8[{}]: the Business Cockpit checks every {} whether somebody suspended or resumed a workflow of this cluster ('{}', 0 switches it off). Who did it comes from the cluster's audit log, which has entries only for authenticated requests. Without such an entry the cockpit names nobody",
+            "Camunda8[{}]: the Business Cockpit checks every {} whether somebody suspended or resumed a workflow of this cluster ('{}', PT0S switches it off). Who did it comes from the cluster's audit log, which has entries only for authenticated requests. Without such an entry the cockpit names nobody",
             adapterId, interval, Camunda8SuspensionCheckInterval.keyOf(adapterId));
 
   }
@@ -274,7 +274,7 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
    * It returns at once. The caller is the thread of the application or of its outbox, maybe
    * inside a transaction which rolls back next. So the work runs on the thread of this check.
    * <p>
-   * It is also done where the interval is 0. Then a suspension still shows at once, but a
+   * It is also done where the interval is PT0S. Then a suspension still shows at once, but a
    * resumption is never seen.
    *
    * @param adapterId The configured adapter id which found it
