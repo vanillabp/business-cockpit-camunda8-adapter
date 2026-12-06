@@ -274,7 +274,7 @@ the line as well: `<version>-8.8-SNAPSHOT`, `<version>-8.9-SNAPSHOT` and `<versi
 `<version>` is the number the default `revision` in `pom.xml` starts with, so the snapshot of `main`
 always carries the version of the pom. A project can try the line it will use before that line is
 released. A build without a profile produces the current GA line, `<version>-8.10-SNAPSHOT`. Line
-`<line>` reads the snapshot `2.0.0-<line>-SNAPSHOT` of the Camunda 8 adapter, which publishes one snapshot per
+`<line>` reads the snapshot `2.0.1-<line>-SNAPSHOT` of the Camunda 8 adapter, which publishes one snapshot per
 line too.
 
 ### How the lines are built
@@ -289,7 +289,7 @@ mvn -Pline-8.8 -Drevision=1.0.0-8.8 clean install        # release 1.0.0 of the 
 mvn -Pline-8.9 -Drevision=1.0.0-8.9 clean install
 ```
 
-Every line reads the Camunda 8 adapter of its own line, `2.0.0-<line>-SNAPSHOT`, see
+Every line reads the Camunda 8 adapter of its own line, `2.0.1-<line>-SNAPSHOT`, see
 [decision 35](./DECISIONS.md). A line built against the adapter of another line stops in `core`,
 because it would run that line's client.
 [`AGENTS.md`](./AGENTS.md) shows how to build against an adapter you changed yourself.

@@ -46,7 +46,7 @@ public class Camunda8AdapterOfThisLineTest {
         () -> ("This build produces line %s, but the Camunda 8 adapter %s on the classpath was "
             + "built for line %s. The Camunda client comes from that adapter, so this build "
             + "would compile and test line %s against the client %s. The adapter of line %s "
-            + "is the snapshot 2.0.0-%s-SNAPSHOT: build again with '--update-snapshots', or "
+            + "is the snapshot 2.0.1-%s-SNAPSHOT: build again with '--update-snapshots', or "
             + "install the adapter of that line from its clone, as AGENTS.md shows.")
             .formatted(
                 line,
