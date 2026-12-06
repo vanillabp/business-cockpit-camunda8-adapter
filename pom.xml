@@ -123,9 +123,14 @@
   <dependencyManagement>
     <dependencies>
       <!-- Protobuf refuses a runtime older than the generated code linked against it, and the
-           Camunda client brings generated code, while the Spring Boot BOM manages an older one
-           and would win, because an imported BOM beats a transitive version. This entry stands
-           BEFORE that import so every line gets it.
+           Camunda client brings generated code. The client asks for its protobuf only as a
+           transitive version, and an imported BOM beats a transitive version. The Camunda 8
+           adapter does not hand the number on either: its published POM names no protobuf. So
+           a BOM which manages an older protobuf than the client needs would win without this
+           entry. Today the Spring Boot BOM 4.1.3 manages the same 4.36.2 the newest client asks
+           for, and the Quarkus BOM 3.40.2 manages the older 4.35.0. This entry stands BEFORE
+           both imports so every line gets it. Remove it when every platform BOM a module of
+           this build reads manages at least the protobuf of the newest client.
            It pins the classpath of THIS build and reaches no application. The published POMs
            carry no parent and no dependencyManagement since the flatten mode 'oss', so an
            application resolves protobuf from its own platform BOM, or from the client when
