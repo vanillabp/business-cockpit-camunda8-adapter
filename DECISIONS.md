@@ -1363,7 +1363,7 @@ Three things go away with this:
 
 The rest of decision 32 stays: this repository names no Camunda client version.
 
-## 36. The cockpit learns of a suspension by asking the cluster, once an hour by default
+## 36. The cockpit learns of a suspension by asking the cluster, once an hour by default - how the interval is written changed by decision 41
 
 Built by story 1544 on 2026-11-02.
 
@@ -1604,7 +1604,45 @@ adapter at runtime. No module takes an artifact out of the ban.
 Referred to by: the root `pom.xml` (the enforcer rule), `AGENTS.md` (section "This is an extension,
 not a BPMS adapter").
 
-## 41. A version which a platform BOM manages gets no pin here, and each platform module takes its own BOM
+## 41. The suspension check interval takes an ISO-8601 duration only - changes decision 36
+
+**Why.** Spring Boot reads a number without a unit as milliseconds, and Quarkus reads it as
+seconds. Each of them also has a short form of its own, such as `30m`. Decision 36 let
+`suspension-check-interval` take all of these: an ISO-8601 duration, a number with a unit, and a
+bare number as milliseconds. The Business Cockpit now takes an ISO-8601 duration only for every key
+which holds a time, on both platforms. So the same value meant something else here than in the
+cockpit. After the release 1.0, changing it would break configurations.
+
+**What holds.**
+
+- The key takes an ISO-8601 duration only, such as `PT30M`. The value is read as text and parsed
+  with `Duration.parse`. The cockpit's `IsoDuration` of `extensions-commons` reads it, so the
+  messages are the cockpit's own.
+- A bare number ends the start, and the message shows the ISO form of that many milliseconds:
+  `3600000` becomes `PT1H`. A short form ends the start, and the message shows its ISO form: `1h`
+  becomes `PT1H`. Other text gets an example of the ISO form.
+- `PT0S` switches the check off. A bare `0` ends the start with a message which names `PT0S`.
+- A negative value ends the start, in every form. So does a value above zero but below one
+  millisecond, because the schedule of the check counts milliseconds.
+- A blank value still keeps the default of one hour. Quarkus treats an empty value as a missing
+  one, so refusing it on Spring Boot alone would make the platforms differ.
+- All wrong values are named in one message, as before.
+
+This changes one part of decision 36: the sentence "`0` switches the check off" now reads
+"`PT0S` switches the check off". Everything else in decision 36 holds. Where decision 37 says
+`suspension-check-interval: 0`, read `PT0S`.
+
+**Tests.** `Camunda8SuspensionCheckIntervalTest` for every form,
+`SuspensionCheckIntervalOnSpringBootTest` and `SuspensionCheckIntervalOnQuarkusTest` for the text
+which each platform hands over.
+
+**Where it is referenced.**
+
+- `Camunda8SuspensionCheckInterval`
+- `README.md`, section "A suspended workflow"
+- the wiki, `Configuration.md`, and `Migrating-from-version-1.md`
+
+## 42. A version which a platform BOM manages gets no pin here, and each platform module takes its own BOM
 
 Spring Boot and Quarkus each publish a BOM (bill of materials) with the versions of the libraries
 they bring. That BOM answers a question nobody here should have to ask: does this version of a

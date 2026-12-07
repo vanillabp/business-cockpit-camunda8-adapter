@@ -20,7 +20,7 @@ import io.vanillabp.integration.extension.spi.settings.VanillaBpSettings;
  * </pre>
  *
  * It is bound as text and read by {@code Camunda8SuspensionCheckInterval} in the core, so a value
- * which is no span of time gets the same message here and on Quarkus.
+ * which is no ISO-8601 duration gets the same message here and on Quarkus.
  */
 @ConfigurationProperties(VanillaBpSettings.PREFIX)
 public class Camunda8CockpitOverlayProperties {

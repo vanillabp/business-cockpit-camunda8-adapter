@@ -61,6 +61,14 @@
       <artifactId>test-utils</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <!-- SmallRye Config writes the class behind a config mapping with ASM at runtime. A Quarkus
+        build generates that class beforehand, so the runtime jar leaves ASM out. A test which
+        builds the mapping without Quarkus needs it -->
+      <groupId>org.ow2.asm</groupId>
+      <artifactId>asm</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>

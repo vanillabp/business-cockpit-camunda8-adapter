@@ -142,9 +142,12 @@ suspended instances. With changes it costs at most four more, plus one per thous
 instances each. The numbers measured against `camunda/camunda:8.10.7` are in
 decision 36 in the repository's DECISIONS.md.
 
-The interval is `vanillabp.adapters.<id>.cockpit.suspension-check-interval`, one hour by default,
-written as ISO-8601 (`PT30M`) or with a unit (`30m`). `0` switches the check off. The start says
-in one line how often each cluster is asked.
+The interval is `vanillabp.adapters.<id>.cockpit.suspension-check-interval`, one hour by default.
+It takes an ISO-8601 duration only, such as `PT30M`, like every key of the Business Cockpit which
+holds a time. `PT0S` switches the check off. A bare number, a short form like `30m`, a bare `0` and
+a negative value end the start. The message shows the ISO form of what was probably meant: `PT1H`
+for `3600000` and for `1h`, and `PT0S` for `0`. See decision 41 in the repository's DECISIONS.md.
+The start says in one line how often each cluster is asked.
 
 Only the instance which is suspended itself is reported. A process instance started by a call
 activity is not suspended with its caller, and its tasks can still be worked on. A suspended
