@@ -16,8 +16,8 @@ Three things about a local build here have each cost somebody a run already.
 ### Each line reads the Camunda 8 adapter of its own line
 
 This extension compiles against the VanillaBP Camunda 8 adapter, and that adapter publishes a
-snapshot per line: `2.0.0-8.8-SNAPSHOT`, `2.0.0-8.9-SNAPSHOT` and `2.0.0-8.10-SNAPSHOT`. Line
-`<line>` of this repository reads `2.0.0-<line>-SNAPSHOT`, so a plain build and a build with a
+snapshot per line: `2.0.1-8.8-SNAPSHOT`, `2.0.1-8.9-SNAPSHOT` and `2.0.1-8.10-SNAPSHOT`. Line
+`<line>` of this repository reads `2.0.1-<line>-SNAPSHOT`, so a plain build and a build with a
 line profile both get the adapter of their own line.
 
 This used to be different. Every line read the same `2.0.0-SNAPSHOT`, and the last
@@ -32,7 +32,7 @@ under the version of that line:
 
 ```bash
 # in the clone of vanillabp/camunda8-adapter
-mvn -Pline-8.8 -Drevision=2.0.0-8.8-SNAPSHOT -Dmaven.test.skip=true \
+mvn -Pline-8.8 -Drevision=2.0.1-8.8-SNAPSHOT -Dmaven.test.skip=true \
   -pl core,spring-boot,quarkus/runtime,quarkus/deployment,test-support -am \
   clean install
 

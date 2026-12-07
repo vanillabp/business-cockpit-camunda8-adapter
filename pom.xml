@@ -49,7 +49,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <jacoco.version>0.8.16</jacoco.version>
     <lombok.version>1.18.48</lombok.version>
-    <adapter-platform.version>2.0.0-SNAPSHOT</adapter-platform.version>
+    <adapter-platform.version>2.0.1-SNAPSHOT</adapter-platform.version>
     <!-- the Business Cockpit itself: extensions-commons is the platform-neutral half of
          this extension and is consumed as a published artifact, never copied -->
     <business-cockpit.version>1.0.0-SNAPSHOT</business-cockpit.version>
@@ -82,9 +82,9 @@
          snapshot of its own line. A build without a profile is the current GA line and reads
          that line's adapter. See decision 35 in the repository's DECISIONS.md. -->
     <camunda8-adapter.version>${camunda8-adapter.version.line-8.10}</camunda8-adapter.version>
-    <camunda8-adapter.version.line-8.8>2.0.0-8.8-SNAPSHOT</camunda8-adapter.version.line-8.8>
-    <camunda8-adapter.version.line-8.9>2.0.0-8.9-SNAPSHOT</camunda8-adapter.version.line-8.9>
-    <camunda8-adapter.version.line-8.10>2.0.0-8.10-SNAPSHOT</camunda8-adapter.version.line-8.10>
+    <camunda8-adapter.version.line-8.8>2.0.1-8.8-SNAPSHOT</camunda8-adapter.version.line-8.8>
+    <camunda8-adapter.version.line-8.9>2.0.1-8.9-SNAPSHOT</camunda8-adapter.version.line-8.9>
+    <camunda8-adapter.version.line-8.10>2.0.1-8.10-SNAPSHOT</camunda8-adapter.version.line-8.10>
     <!-- The test tags the line of this build leaves out, read by surefire and by failsafe
          below. It is a property and not a setting inside a line profile because a build
          without a profile IS the current GA line: a profile would leave the tags in for
