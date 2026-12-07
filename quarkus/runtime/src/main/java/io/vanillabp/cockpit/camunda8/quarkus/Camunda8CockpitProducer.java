@@ -1,6 +1,9 @@
 package io.vanillabp.cockpit.camunda8.quarkus;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+
+import org.eclipse.microprofile.config.Config;
 
 import io.camunda.zeebe.model.bpmn.BpmnModelInstance;
 import io.quarkus.arc.Unremovable;
@@ -82,8 +85,14 @@ public class Camunda8CockpitProducer {
 
   /**
    * Produces the settings of this extension. A wrong value of its own key ends the start here.
+   * <p>
+   * The mapping does not see a key with an empty value, because MicroProfile Config treats it as
+   * a key which is not there. Those keys are read from the configuration itself and handed to the
+   * core with the rest, so an empty value ends the start here as it does on Spring Boot.
    *
    * @param overlay The key this extension reads itself
+   * @param config The configuration of the application, which still has the keys with an empty
+   *          value
    * @param platform VanillaBP's resolved configuration, which names the configured Camunda 8
    *          adapters
    * @return How often a cluster is asked about suspended workflows
@@ -93,11 +102,13 @@ public class Camunda8CockpitProducer {
   @Unremovable
   public Camunda8CockpitSettings businessCockpitCamunda8Settings(
       final Camunda8CockpitOverlayProperties overlay,
+      final Config config,
       final VanillaBpSettings platform) {
 
+    final var configured = new LinkedHashMap<>(Camunda8CockpitEmptyValues.emptySuspensionCheckIntervalsIn(config));
+    configured.putAll(overlay.suspensionCheckIntervals());
     return Camunda8SuspensionCheckInterval
-        .settingsOf(overlay.suspensionCheckIntervals(),
-            platform.adapterIdsOfType(Camunda8DeploymentService.ADAPTER_TYPE));
+        .settingsOf(configured, platform.adapterIdsOfType(Camunda8DeploymentService.ADAPTER_TYPE));
 
   }
 

@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 
@@ -11,12 +14,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ByteArrayResource;
 
 import io.vanillabp.camunda8.deployment.Camunda8DeploymentService;
 import io.vanillabp.cockpit.camunda8.Camunda8CockpitSettings;
+import io.vanillabp.cockpit.camunda8.Camunda8SuspensionCheckInterval;
 import io.vanillabp.cockpit.camunda8.springboot.Camunda8CockpitAutoConfiguration;
 import io.vanillabp.cockpit.camunda8.springboot.Camunda8CockpitOverlayProperties;
 import io.vanillabp.integration.extension.spi.settings.VanillaBpSettings;
@@ -93,6 +99,72 @@ public class SuspensionCheckIntervalOnSpringBootTest {
 
   }
 
+  @Test
+  @DisplayName("An empty value and a value of blanks only end the start, and the message names the key")
+  public void anEmptyValueEndsTheStart() {
+
+    final var expected = "'"
+        + KEY
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+    assertThat(whyTheStartEnded("")).contains(expected);
+    assertThat(whyTheStartEnded("   ")).contains(expected);
+
+  }
+
+  @Test
+  @DisplayName("A key without a value in YAML ends the start as well")
+  public void aKeyWithoutAValueInYamlEndsTheStart() {
+
+    final var why = new StringBuilder();
+    application
+        .withInitializer(context -> {
+          try {
+            context
+                .getEnvironment()
+                .getPropertySources()
+                .addFirst(new YamlPropertySourceLoader()
+                    .load("empty", new ByteArrayResource("""
+                        vanillabp:
+                          adapters:
+                            c8:
+                              cockpit:
+                                suspension-check-interval:
+                        """.getBytes(StandardCharsets.UTF_8)))
+                    .getFirst());
+          } catch (IOException e) {
+            throw new UncheckedIOException(e);
+          }
+        })
+        .run(context -> why.append(rootCauseOf(context.getStartupFailure()).getMessage()));
+
+    assertThat(why).contains("'"
+        + KEY
+        + "' is empty.");
+
+  }
+
+  @Test
+  @DisplayName("A key which is not set keeps the default of one hour")
+  public void aKeyWhichIsNotSetKeepsTheDefault() {
+
+    application
+        .run(context -> assertThat(context.getBean(Camunda8CockpitSettings.class).suspensionCheckInterval("c8"))
+            .isEqualTo(Camunda8SuspensionCheckInterval.DEFAULT));
+
+  }
+
+  private static Throwable rootCauseOf(
+      final Throwable failure) {
+
+    assertThat(failure).isNotNull();
+    Throwable cause = failure;
+    while (cause.getCause() != null) {
+      cause = cause.getCause();
+    }
+    return cause;
+
+  }
+
   private String whyTheStartEnded(
       final String value) {
 
@@ -103,11 +175,7 @@ public class SuspensionCheckIntervalOnSpringBootTest {
             + value)
         .run(context -> {
           assertThat(context).hasFailed();
-          Throwable cause = context.getStartupFailure();
-          while (cause.getCause() != null) {
-            cause = cause.getCause();
-          }
-          why.append(cause.getMessage());
+          why.append(rootCauseOf(context.getStartupFailure()).getMessage());
         });
     return why.toString();
 

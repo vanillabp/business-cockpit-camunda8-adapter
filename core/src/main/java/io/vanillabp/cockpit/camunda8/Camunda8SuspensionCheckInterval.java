@@ -22,6 +22,9 @@ import io.vanillabp.cockpit.extension.config.IsoDuration;
  * of what was probably meant. <code>PT0S</code> switches the check off. See decision 41 in the
  * repository's DECISIONS.md.
  * <p>
+ * An empty or blank value ends the start as well. It does not mean "take the default": a key which
+ * is not there at all keeps the default. See decision 43 in the repository's DECISIONS.md.
+ * <p>
  * The key belongs to the section of a Camunda 8 adapter id, because the check runs once per
  * cluster. A <code>cockpit</code> section under an adapter id of another type is read by
  * nobody, and the start ends with a message which says so.
@@ -54,11 +57,13 @@ public final class Camunda8SuspensionCheckInterval {
    * The settings of this extension, read from what the application configured. Both platform
    * modules bind the key and hand the raw text here.
    *
-   * @param configured The raw value by adapter id, for every adapter id which carries the key
+   * @param configured The raw value by adapter id, for every adapter id which carries the key. An
+   *          empty or blank value ends the start, so a platform module hands it over as written
    * @param camunda8AdapterIds The configured adapter ids of type <code>camunda8</code>
    * @return How often each cluster is asked, {@link #DEFAULT} where nothing is configured
-   * @throws IllegalStateException Where a value is no ISO-8601 duration, is negative or shorter
-   *           than one millisecond, or stands at an adapter id which is no Camunda 8 adapter
+   * @throws IllegalStateException Where a value is empty, is no ISO-8601 duration, is negative or
+   *           shorter than one millisecond, or stands at an adapter id which is no Camunda 8
+   *           adapter
    */
   public static Camunda8CockpitSettings settingsOf(
       final Map<String, String> configured,
@@ -76,9 +81,9 @@ public final class Camunda8SuspensionCheckInterval {
    * @param camunda8AdapterIds The configured adapter ids of type <code>camunda8</code>
    * @return The interval by adapter id, for those which carry the key.
    *         {@link Duration#ZERO} means switched off
-   * @throws IllegalStateException Where a value is no ISO-8601 duration, is negative or shorter
-   *           than one millisecond, or stands at an adapter id which is no Camunda 8 adapter. The
-   *           message names every such key
+   * @throws IllegalStateException Where a value is empty, is no ISO-8601 duration, is negative or
+   *           shorter than one millisecond, or stands at an adapter id which is no Camunda 8
+   *           adapter. The message names every such key
    */
   public static Map<String, Duration> intervalsOf(
       final Map<String, String> configured,
@@ -90,7 +95,7 @@ public final class Camunda8SuspensionCheckInterval {
         .forEach((
             adapterId,
             value) -> {
-          if ((value == null) || value.isBlank()) {
+          if (value == null) {
             return;
           }
           if (!camunda8AdapterIds.contains(adapterId)) {

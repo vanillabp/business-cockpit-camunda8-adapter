@@ -1604,7 +1604,7 @@ adapter at runtime. No module takes an artifact out of the ban.
 Referred to by: the root `pom.xml` (the enforcer rule), `AGENTS.md` (section "This is an extension,
 not a BPMS adapter").
 
-## 41. The suspension check interval takes an ISO-8601 duration only - changes decision 36
+## 41. The suspension check interval takes an ISO-8601 duration only - changes decision 36, what a blank value means changed by decision 43
 
 **Why.** Spring Boot reads a number without a unit as milliseconds, and Quarkus reads it as
 seconds. Each of them also has a short form of its own, such as `30m`. Decision 36 let
@@ -1625,7 +1625,8 @@ cockpit. After the release 1.0, changing it would break configurations.
 - A negative value ends the start, in every form. So does a value above zero but below one
   millisecond, because the schedule of the check counts milliseconds.
 - A blank value still keeps the default of one hour. Quarkus treats an empty value as a missing
-  one, so refusing it on Spring Boot alone would make the platforms differ.
+  one, so refusing it on Spring Boot alone would make the platforms differ. *Superseded by
+  decision 43: an empty or blank value now ends the start on both platforms.*
 - All wrong values are named in one message, as before.
 
 This changes one part of decision 36: the sentence "`0` switches the check off" now reads
@@ -1682,3 +1683,34 @@ library on since.
 
 POMs written before this entry may still pin what a BOM manages. They are cleaned up in a change of
 their own. A new pin follows this entry from now on.
+
+## 43. An empty suspension check interval ends the start, on both platforms - changes decision 41
+
+**Why.** Decision 41 let a blank `suspension-check-interval` keep the default of one hour, because
+Quarkus treats an empty value as a missing one. But an empty value is most often a mistake, such as
+an environment variable which nobody filled. The Business Cockpit's `IsoDuration` already has a
+message for it, which says to remove the key to keep the default. The decision for VanillaBP 2.0.1
+and Business Cockpit 1.0 is that an empty value is refused. The platforms still behave the same,
+because the Quarkus module now finds the empty key itself.
+
+**What holds.**
+
+- An empty value, or a value of blanks only, ends the start on Spring Boot and on Quarkus. The
+  message is the one of `IsoDuration` for an empty value, and it names the key.
+- A key which is not there at all keeps the default of one hour.
+- On Quarkus the mapping does not see a key with an empty value. `Camunda8CockpitEmptyValues` asks
+  the configuration for the names of all keys, and reads the raw value of each key of this
+  extension. This also finds an empty environment variable and an adapter id in quotes.
+- Everything else in decision 41 holds.
+
+**Tests.** `Camunda8SuspensionCheckIntervalTest`, `SuspensionCheckIntervalOnSpringBootTest` (a
+property, a YAML key without a value, a key which is not set) and
+`SuspensionCheckIntervalOnQuarkusTest` (a property, an environment variable, an adapter id in
+quotes, a key which is not set).
+
+**Where it is referenced.**
+
+- `Camunda8SuspensionCheckInterval`
+- `Camunda8CockpitEmptyValues`
+- `README.md`, section "A suspended workflow"
+

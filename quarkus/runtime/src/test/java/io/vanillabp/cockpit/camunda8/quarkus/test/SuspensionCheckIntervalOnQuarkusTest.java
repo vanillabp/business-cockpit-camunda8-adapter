@@ -10,14 +10,17 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.microprofile.config.spi.ConfigSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import io.smallrye.config.EnvConfigSource;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import io.vanillabp.camunda8.deployment.Camunda8DeploymentService;
 import io.vanillabp.cockpit.camunda8.Camunda8CockpitSettings;
+import io.vanillabp.cockpit.camunda8.Camunda8SuspensionCheckInterval;
 import io.vanillabp.cockpit.camunda8.quarkus.Camunda8CockpitOverlayProperties;
 import io.vanillabp.cockpit.camunda8.quarkus.Camunda8CockpitProducer;
 import io.vanillabp.integration.extension.spi.settings.VanillaBpSettings;
@@ -37,14 +40,21 @@ public class SuspensionCheckIntervalOnQuarkusTest {
   private static Camunda8CockpitSettings settingsOf(
       final String value) {
 
-    final var overlay = new SmallRyeConfigBuilder()
+    return settingsOf(new PropertiesConfigSource(Map.of(KEY, value), "test"));
+
+  }
+
+  private static Camunda8CockpitSettings settingsOf(
+      final ConfigSource... sources) {
+
+    final var config = new SmallRyeConfigBuilder()
         .withMapping(Camunda8CockpitOverlayProperties.class)
-        .withSources(new PropertiesConfigSource(Map.of(KEY, value), "test"))
-        .build()
-        .getConfigMapping(Camunda8CockpitOverlayProperties.class);
+        .withSources(sources)
+        .build();
+    final var overlay = config.getConfigMapping(Camunda8CockpitOverlayProperties.class);
     final var platform = mock(VanillaBpSettings.class);
     when(platform.adapterIdsOfType(Camunda8DeploymentService.ADAPTER_TYPE)).thenReturn(List.of("c8"));
-    return new Camunda8CockpitProducer().businessCockpitCamunda8Settings(overlay, platform);
+    return new Camunda8CockpitProducer().businessCockpitCamunda8Settings(overlay, config, platform);
 
   }
 
@@ -80,6 +90,71 @@ public class SuspensionCheckIntervalOnQuarkusTest {
     assertTrue(negative.contains("'"
         + KEY
         + "' is '-PT1H', which is negative."), negative);
+
+  }
+
+  @Test
+  @DisplayName("An empty value and a value of blanks only end the start, though MicroProfile Config sees no value")
+  public void anEmptyValueEndsTheStart() {
+
+    final var expected = "'"
+        + KEY
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+    final var emptyValue = whyTheStartEnds("");
+    assertTrue(emptyValue.contains(expected), emptyValue);
+    final var blanksOnly = whyTheStartEnds("   ");
+    assertTrue(blanksOnly.contains(expected), blanksOnly);
+
+  }
+
+  @Test
+  @DisplayName("An empty environment variable ends the start as well")
+  public void anEmptyEnvironmentVariableEndsTheStart() {
+
+    final var emptyVariable = assertThrows(
+        IllegalStateException.class,
+        () -> settingsOf(
+            new EnvConfigSource(Map.of("VANILLABP_ADAPTERS_C8_COCKPIT_SUSPENSION_CHECK_INTERVAL", ""), 300)))
+        .getMessage();
+
+    assertTrue(emptyVariable.contains("'"
+        + KEY
+        + "' is empty."), emptyVariable);
+
+  }
+
+  @Test
+  @DisplayName("An empty value at an adapter id in quotes names that adapter id")
+  public void anEmptyValueAtAnAdapterIdInQuotesNamesIt() {
+
+    final var platform = mock(VanillaBpSettings.class);
+    when(platform.adapterIdsOfType(Camunda8DeploymentService.ADAPTER_TYPE)).thenReturn(List.of("c8.eu"));
+    final var config = new SmallRyeConfigBuilder()
+        .withMapping(Camunda8CockpitOverlayProperties.class)
+        .withSources(new PropertiesConfigSource(
+            Map.of("vanillabp.adapters.\"c8.eu\".cockpit.suspension-check-interval", ""), "test"))
+        .build();
+    final var overlay = config.getConfigMapping(Camunda8CockpitOverlayProperties.class);
+
+    final var emptyValue = assertThrows(
+        IllegalStateException.class,
+        () -> new Camunda8CockpitProducer().businessCockpitCamunda8Settings(overlay, config, platform))
+        .getMessage();
+
+    assertTrue(emptyValue.contains("'vanillabp.adapters.c8.eu.cockpit.suspension-check-interval' is empty."),
+        emptyValue);
+
+  }
+
+  @Test
+  @DisplayName("A key which is not set keeps the default of one hour")
+  public void aKeyWhichIsNotSetKeepsTheDefault() {
+
+    assertEquals(
+        Camunda8SuspensionCheckInterval.DEFAULT,
+        settingsOf(new PropertiesConfigSource(Map.of("quarkus.application.name", "suspension"), "test"))
+            .suspensionCheckInterval("c8"));
+    assertEquals(Camunda8SuspensionCheckInterval.DEFAULT, settingsOf().suspensionCheckInterval("c8"));
 
   }
 

@@ -147,6 +147,8 @@ It takes an ISO-8601 duration only, such as `PT30M`, like every key of the Busin
 holds a time. `PT0S` switches the check off. A bare number, a short form like `30m`, a bare `0` and
 a negative value end the start. The message shows the ISO form of what was probably meant: `PT1H`
 for `3600000` and for `1h`, and `PT0S` for `0`. See decision 41 in the repository's DECISIONS.md.
+An empty value ends the start as well, on Spring Boot and on Quarkus. To keep the default, leave the
+key out. See decision 43 in the repository's DECISIONS.md.
 The start says in one line how often each cluster is asked.
 
 Only the instance which is suspended itself is reported. A process instance started by a call

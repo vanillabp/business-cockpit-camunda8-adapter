@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -59,10 +60,27 @@ public class Camunda8SuspensionCheckIntervalTest {
   }
 
   @Test
-  @DisplayName("A blank value keeps the default")
-  public void aBlankValueKeepsTheDefault() {
+  @DisplayName("An empty or blank value ends the start, and the message names the key")
+  public void anEmptyValueIsRefused() {
 
-    assertNull(intervalOf(" "));
+    final var emptyValue = refusalOf("");
+    final var blanksOnly = refusalOf("   ");
+
+    final var expected = KEY
+        + " is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+    assertTrue(emptyValue.contains(expected), emptyValue);
+    assertTrue(blanksOnly.contains(expected), blanksOnly);
+
+  }
+
+  @Test
+  @DisplayName("A key which is not set keeps the default")
+  public void aKeyWhichIsNotSetKeepsTheDefault() {
+
+    final var configured = new HashMap<String, String>();
+    configured.put("c8", null);
+
+    assertNull(Camunda8SuspensionCheckInterval.intervalsOf(configured, List.of("c8")).get("c8"));
     assertEquals(
         Camunda8SuspensionCheckInterval.DEFAULT,
         Camunda8SuspensionCheckInterval.settingsOf(Map.of(), List.of("c8")).suspensionCheckInterval("c8"));
