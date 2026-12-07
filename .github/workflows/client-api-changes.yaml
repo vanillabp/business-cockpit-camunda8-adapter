@@ -21,10 +21,6 @@ name: Client API changes
 # a pull request and its base, and a run here has neither. Its script is what decides, and
 # the script is called as it is.
 "on":
-  schedule:
-    # 05:00 UTC, which is 07:00 in Vienna in summer and 06:00 in winter. The adapter's
-    # Renovate merges a pin patch in the night, so by then the night's pins are on its main.
-    - cron: "0 5 * * *"
   workflow_dispatch:
 concurrency:
   # Two runs at once would both push the branch and both look for the pull request, and at
