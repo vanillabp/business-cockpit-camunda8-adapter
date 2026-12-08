@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -59,10 +60,27 @@ public class Camunda8SuspensionCheckIntervalTest {
   }
 
   @Test
-  @DisplayName("A blank value keeps the default")
-  public void aBlankValueKeepsTheDefault() {
+  @DisplayName("An empty or blank value ends the start, and the message names the key")
+  public void anEmptyValueIsRefused() {
 
-    assertNull(intervalOf(" "));
+    final var emptyValue = refusalOf("");
+    final var blanksOnly = refusalOf("   ");
+
+    final var expected = KEY
+        + " is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default 'PT1H'.";
+    assertTrue(emptyValue.contains(expected), emptyValue);
+    assertTrue(blanksOnly.contains(expected), blanksOnly);
+
+  }
+
+  @Test
+  @DisplayName("A key which is not set keeps the default")
+  public void aKeyWhichIsNotSetKeepsTheDefault() {
+
+    final var configured = new HashMap<String, String>();
+    configured.put("c8", null);
+
+    assertNull(Camunda8SuspensionCheckInterval.intervalsOf(configured, List.of("c8")).get("c8"));
     assertEquals(
         Camunda8SuspensionCheckInterval.DEFAULT,
         Camunda8SuspensionCheckInterval.settingsOf(Map.of(), List.of("c8")).suspensionCheckInterval("c8"));
@@ -70,14 +88,17 @@ public class Camunda8SuspensionCheckIntervalTest {
   }
 
   @Test
-  @DisplayName("A bare number ends the start, and the message shows the ISO form of that many milliseconds")
+  @DisplayName("A bare number ends the start, and the message shows the ISO form of that many milliseconds and seconds")
   public void aBareNumberIsRefused() {
 
     final var refusal = refusalOf("3600000");
 
     assertTrue(refusal.contains(KEY
         + " is 3600000, a number without a unit."), refusal);
-    assertTrue(refusal.contains("Write an ISO-8601 duration: 'PT1H' if you meant 3600000 milliseconds."), refusal);
+    assertTrue(
+        refusal.contains(
+            "Write an ISO-8601 duration: 'PT1H' if you meant 3600000 milliseconds, or 'PT1000H' if you meant 3600000 seconds."),
+        refusal);
 
   }
 
@@ -102,7 +123,7 @@ public class Camunda8SuspensionCheckIntervalTest {
     assertTrue(
         refusal.contains(
             KEY
-                + " is 0, a number without a unit. Write 'PT0S' to switch the check off, or an ISO-8601 duration such as 'PT1H'."),
+                + " is 0, a number without a unit. Write it as an ISO-8601 duration: 'PT0S', which switches the check off."),
         refusal);
 
   }
@@ -126,7 +147,7 @@ public class Camunda8SuspensionCheckIntervalTest {
 
     assertTrue(
         refusalOf("PT0.0001S").contains(KEY
-            + " is 'PT0.0001S', which is shorter than one millisecond."));
+            + " is 'PT0.0001S', which is shorter than one millisecond. Write 'PT0S' to switch the check off, or one millisecond or longer, such as 'PT5S'."));
 
   }
 
