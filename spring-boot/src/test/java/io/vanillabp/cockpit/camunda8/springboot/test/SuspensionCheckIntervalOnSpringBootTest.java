@@ -92,7 +92,8 @@ public class SuspensionCheckIntervalOnSpringBootTest {
     assertThat(whyTheStartEnded("1h")).contains("'"
         + KEY
         + "' is '1h'. Write it as an ISO-8601 duration: 'PT1H'.");
-    assertThat(whyTheStartEnded("0")).contains("Write 'PT0S' to switch the check off");
+    assertThat(whyTheStartEnded("0"))
+        .contains("Write it as an ISO-8601 duration: 'PT0S', which switches the check off.");
     assertThat(whyTheStartEnded("-PT1H")).contains("'"
         + KEY
         + "' is '-PT1H', which is negative.");
@@ -105,7 +106,7 @@ public class SuspensionCheckIntervalOnSpringBootTest {
 
     final var expected = "'"
         + KEY
-        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default 'PT1H'.";
     assertThat(whyTheStartEnded("")).contains(expected);
     assertThat(whyTheStartEnded("   ")).contains(expected);
 

@@ -85,7 +85,7 @@ public class SuspensionCheckIntervalOnQuarkusTest {
         + KEY
         + "' is '1h'. Write it as an ISO-8601 duration: 'PT1H'."), shortForm);
     final var bareZero = whyTheStartEnds("0");
-    assertTrue(bareZero.contains("Write 'PT0S' to switch the check off"), bareZero);
+    assertTrue(bareZero.contains("Write it as an ISO-8601 duration: 'PT0S', which switches the check off."), bareZero);
     final var negative = whyTheStartEnds("-PT1H");
     assertTrue(negative.contains("'"
         + KEY
@@ -99,7 +99,7 @@ public class SuspensionCheckIntervalOnQuarkusTest {
 
     final var expected = "'"
         + KEY
-        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default 'PT1H'.";
     final var emptyValue = whyTheStartEnds("");
     assertTrue(emptyValue.contains(expected), emptyValue);
     final var blanksOnly = whyTheStartEnds("   ");

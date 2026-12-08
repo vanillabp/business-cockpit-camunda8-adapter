@@ -133,7 +133,8 @@ public final class Camunda8SuspensionCheckInterval {
    * short form like <code>1h</code> gets a message with the ISO form. This key adds two things.
    * <code>PT0S</code> switches the check off, so a bare <code>0</code> gets a message which names
    * <code>PT0S</code>. And the check runs on a schedule which counts milliseconds, so a duration
-   * above zero but below one millisecond would never run.
+   * above zero but below one millisecond would never run. The message about an empty value names
+   * the {@link #DEFAULT}, which the key keeps when it is left out.
    */
   private static Optional<String> whatIsWrongWith(
       final String key,
@@ -141,17 +142,17 @@ public final class Camunda8SuspensionCheckInterval {
 
     if (A_BARE_ZERO.matcher(value).matches()) {
       return Optional
-          .of("'%s' is %s, a number without a unit. Write 'PT0S' to switch the check off, or an ISO-8601 duration such as 'PT1H'."
+          .of("'%s' is %s, a number without a unit. Write it as an ISO-8601 duration: 'PT0S', which switches the check off."
               .formatted(key, value));
     }
-    final var defect = IsoDuration.whatIsWrongWith(key, value, IsoDuration.Lowest.ZERO);
+    final var defect = IsoDuration.whatIsWrongWith(key, value, IsoDuration.Lowest.ZERO, DEFAULT);
     if (defect.isPresent()) {
       return defect;
     }
     final var interval = IsoDuration.parse(value);
     if (!interval.isZero() && (interval.toMillis() < 1)) {
       return Optional
-          .of("'%s' is '%s', which is shorter than one millisecond. Write 'PT0S' to switch the check off, or an ISO-8601 duration such as 'PT1H'."
+          .of("'%s' is '%s', which is shorter than one millisecond. Write 'PT0S' to switch the check off, or one millisecond or longer, such as 'PT5S'."
               .formatted(key, value));
     }
     return Optional.empty();

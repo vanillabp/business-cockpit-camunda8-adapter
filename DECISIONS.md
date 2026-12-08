@@ -1621,6 +1621,8 @@ cockpit. After the release 1.0, changing it would break configurations.
 - A bare number ends the start, and the message shows the ISO form of that many milliseconds:
   `3600000` becomes `PT1H`. A short form ends the start, and the message shows its ISO form: `1h`
   becomes `PT1H`. Other text gets an example of the ISO form.
+  *Changed by decision 43: the message shows both readings, `PT1H` as milliseconds and `PT1000H`
+  as seconds.*
 - `PT0S` switches the check off. A bare `0` ends the start with a message which names `PT0S`.
 - A negative value ends the start, in every form. So does a value above zero but below one
   millisecond, because the schedule of the check counts milliseconds.
@@ -1689,14 +1691,21 @@ their own. A new pin follows this entry from now on.
 **Why.** Decision 41 let a blank `suspension-check-interval` keep the default of one hour, because
 Quarkus treats an empty value as a missing one. But an empty value is most often a mistake, such as
 an environment variable which nobody filled. The Business Cockpit's `IsoDuration` already has a
-message for it, which says to remove the key to keep the default. The decision for VanillaBP 2.0.1
+message for it, which says to remove the key to keep the default, and which names that default. The decision for VanillaBP 2.0.1
 and Business Cockpit 1.0 is that an empty value is refused. The platforms still behave the same,
 because the Quarkus module now finds the empty key itself.
 
 **What holds.**
 
 - An empty value, or a value of blanks only, ends the start on Spring Boot and on Quarkus. The
-  message is the one of `IsoDuration` for an empty value, and it names the key.
+  message is the one of `IsoDuration` for an empty value. It names the key and the default `PT1H`:
+  `'<key>' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the
+  default 'PT1H'.`
+- The other messages follow the wording of `IsoDuration` too. A bare number shows both readings,
+  as milliseconds and as seconds: `3600000` gets `PT1H` and `PT1000H`. The two sentences of this
+  key keep their hint about `PT0S`. A bare `0` gets `Write it as an ISO-8601 duration: 'PT0S',
+  which switches the check off.` A value below one millisecond gets `Write 'PT0S' to switch the
+  check off, or one millisecond or longer, such as 'PT5S'.`
 - A key which is not there at all keeps the default of one hour.
 - On Quarkus the mapping does not see a key with an empty value. `Camunda8CockpitEmptyValues` asks
   the configuration for the names of all keys, and reads the raw value of each key of this
