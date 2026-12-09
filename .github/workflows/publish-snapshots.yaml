@@ -213,7 +213,7 @@ jobs:
         # publish which hangs still ends before it blocks the next one for long.
         timeout-minutes: 20
         run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress
-          -Pline-${{ matrix.line }},publish-snapshots -Drevision=1.0.0-${{ matrix.line }}-SNAPSHOT
+          -Pline-${{ matrix.line }},publish-snapshots -Drevision=1.0.1-${{ matrix.line }}-SNAPSHOT
           -Dmaven.test.skip=true -DskipITs
           clean deploy
         env:
