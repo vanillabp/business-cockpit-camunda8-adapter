@@ -60,10 +60,10 @@
          only goes if Quarkus 4 takes Lombok on. See decision 42 in the repository's
          DECISIONS.md. -->
     <lombok.version>1.18.48</lombok.version>
-    <adapter-platform.version>2.0.1-SNAPSHOT</adapter-platform.version>
+    <adapter-platform.version>2.0.1</adapter-platform.version>
     <!-- the Business Cockpit itself: extensions-commons is the platform-neutral half of
          this extension and is consumed as a published artifact, never copied -->
-    <business-cockpit.version>1.0.0-SNAPSHOT</business-cockpit.version>
+    <business-cockpit.version>1.0.0</business-cockpit.version>
     <!-- The version of every artifact, resolved into the published POMs by the flatten
          plugin. It names the line, because every line publishes a snapshot of its own. A
          plain 'mvn install' builds 1.0.0-8.10-SNAPSHOT of the current GA line, the same
@@ -93,9 +93,9 @@
          snapshot of its own line. A build without a profile is the current GA line and reads
          that line's adapter. See decision 35 in the repository's DECISIONS.md. -->
     <camunda8-adapter.version>${camunda8-adapter.version.line-8.10}</camunda8-adapter.version>
-    <camunda8-adapter.version.line-8.8>2.0.1-8.8-SNAPSHOT</camunda8-adapter.version.line-8.8>
-    <camunda8-adapter.version.line-8.9>2.0.1-8.9-SNAPSHOT</camunda8-adapter.version.line-8.9>
-    <camunda8-adapter.version.line-8.10>2.0.1-8.10-SNAPSHOT</camunda8-adapter.version.line-8.10>
+    <camunda8-adapter.version.line-8.8>2.0.1-8.8</camunda8-adapter.version.line-8.8>
+    <camunda8-adapter.version.line-8.9>2.0.1-8.9</camunda8-adapter.version.line-8.9>
+    <camunda8-adapter.version.line-8.10>2.0.1-8.10</camunda8-adapter.version.line-8.10>
     <!-- The test tags the line of this build leaves out, read by surefire and by failsafe
          below. It is a property and not a setting inside a line profile because a build
          without a profile IS the current GA line: a profile would leave the tags in for
