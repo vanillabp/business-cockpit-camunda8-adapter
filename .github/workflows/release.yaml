@@ -116,7 +116,7 @@ jobs:
       # ships 3.10 now, so the release brings its own 3.9. Remove this step once a plugin
       # version stages a clean bundle under Maven 3.10.
       - name: Use Maven 3.9
-        uses: ./.github/actions/use-maven
+        uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
       - uses: actions/setup-java@v6
         with:
           java-version: 25
@@ -136,7 +136,7 @@ jobs:
             maven-lines-${{ hashFiles('**/pom.xml') }}-
             maven-lines-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
-      - uses: ./.github/actions/forget-cached-snapshots
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       # A release train builds the bundle of each release and keeps it as an Actions artifact.
       # release-train.yaml in maven-release-parent uploads the bundles of all repositories of
       # a train as one deployment, because Sonatype allows only a few deployments a month.

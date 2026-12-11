@@ -168,7 +168,7 @@ jobs:
             maven-lines-${{ hashFiles('**/pom.xml') }}-
             maven-lines-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
-      - uses: ./.github/actions/forget-cached-snapshots
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       - name: "Build and test line ${{ matrix.line }}"
         # The long step of this workflow: the integration tests start a cluster. The
         # worst run on record took 42 minutes. That one was a failing 8.10 line whose
@@ -302,7 +302,7 @@ jobs:
       # a release do not get past this condition.
       - name: Keep our own snapshots out of the Maven cache
         if: matrix.line == fromJSON(needs.discover.outputs.lines)[0] && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Release lines')) && github.ref == 'refs/heads/main'
-        uses: ./.github/actions/forget-cached-snapshots
+        uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       # The key comes from the restore step, because the build has added copies of the POMs
       # under target, and hashFiles would read a different key here than at the start.
       - uses: actions/cache/save@v6
