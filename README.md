@@ -432,15 +432,19 @@ on every pull request. A line may differ in what it does, never in what it offer
 read the version suffix to find out which methods exist.
 
 An old line therefore holds up a release and not a pull request, and two rules pay for that. A
-release runs only while every current line is green in the full matrix: `release.yaml` calls
-`line-matrix.yaml` as its first job and publishes nothing until it is green. Every line is a GA line
-today, so the gate waits for all of them. A preview line would be left out of it the same way the
-night leaves it out, and released all the same, because its version says alpha. And a line which
-breaks in the night opens a GitHub issue. `release-lines-issue.yaml` writes it with the label
-`release-lines`, and it names the line, the commit and what the log said. A line which is still red the next night gets a comment on that issue rather than a
-second issue. See [decision 9](./DECISIONS.md). What the log said is Maven's summary when
-Maven broke, and otherwise the last lines of the step which broke first. The Camunda 8 adapter's
-`bin/job-log-excerpt.sh` reads it, see [decision 34](./DECISIONS.md).
+release runs only when every current line was green in the full matrix on its commit. `release.yaml`
+runs no tests. Its first job asks GitHub for a green run of `line-matrix.yaml` on that commit, and
+nothing is built without it. The commit can be on a hotfix branch. Nothing tests such a branch by
+itself, so start the matrix there first, with `gh workflow run line-matrix.yaml --ref <branch>`. It
+publishes nothing. Every line is a GA line today, so a release waits for all of them. A red preview
+line would not stop a release: start the matrix again with `-f preview-line-counts=false`, and the
+preview line is released all the same, because its version says alpha. See [decision
+44](./DECISIONS.md). And a line which breaks in the night opens a GitHub issue.
+`release-lines-issue.yaml` writes it with the label `release-lines`, and it names the line, the
+commit and what the log said. A line which is still red the next night gets a comment on that issue
+rather than a second issue. See [decision 9](./DECISIONS.md). What the log said is Maven's summary
+when Maven broke, and otherwise the last lines of the step which broke first. The Camunda 8
+adapter's `bin/job-log-excerpt.sh` reads it, see [decision 34](./DECISIONS.md).
 
 ### Version ordering, and why Renovate does not use maven versioning
 
@@ -546,7 +550,7 @@ still compile every line against the adapter of that line. They run one after th
 snapshot artifacts share their coordinates, so what the other repositories compile against has to
 be what `main` holds. It runs in a group of its own, one publish at a time, and a publish which is
 already running is never cancelled, because two runs publishing at the same time would overwrite
-each other. `release.yaml` is started by hand. It reads the live lines out of the `line-*` profiles,
+each other. `release.yaml` is started by hand, and it runs no tests. It reads the live lines out of the `line-*` profiles,
 so it cannot fall behind the build, and it publishes each of them to Maven Central from the same
 commit.
 It deploys no snapshot, so it can run beside a publish.
