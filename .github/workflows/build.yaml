@@ -192,7 +192,8 @@ jobs:
   # measurements say. A line added later costs another runner, and it costs this job nothing
   # as long as it is not the slowest one.
   #
-  # The release calls the matrix itself, so what happens here does not touch it.
+  # A release does not read this run. It asks for a run of line-matrix.yaml on its commit, see
+  # decision 44 in the repository's DECISIONS.md.
   #
   # Called without 'preview-line-counts', so the job the night reads asks the GA lines alone
   # here. Every line is a GA line today, so that asks for all of them, and the input is what

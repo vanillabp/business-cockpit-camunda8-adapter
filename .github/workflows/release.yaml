@@ -1,4 +1,4 @@
-name: Release
+name: Release 🚀
 # Publishes to Maven Central through the release parent's 'release' and 'central-portal'
 # profiles, once per live release line and all from the SAME commit, so a fix exists on
 # every line the moment it is committed. The version is not written into the POM: it is
@@ -33,74 +33,34 @@ concurrency:
 permissions:
   contents: read
 env:
-  # release-versions.sh of maven-release-parent at a fixed commit, so a later change of the
-  # script cannot break the release of an older commit. A new version of the script comes
-  # with a pull request which moves this commit.
-  RELEASE_VERSIONS_SH: "https://raw.githubusercontent.com/vanillabp/maven-release-parent/e6c840c50e2ed95412710828df00fa194924edf6/.github/scripts/release-versions.sh"
+  # release-versions.sh from main of maven-release-parent, so a fix of the script reaches every
+  # repository at once.
+  RELEASE_VERSIONS_SH: "https://raw.githubusercontent.com/vanillabp/maven-release-parent/main/.github/scripts/release-versions.sh"
 jobs:
-  # No release while a GA line is red. A line which is not GA yet is not asked: it is
-  # published as a preview and nothing claims it was proven. The matrix builds it like every
-  # other line and hands out the GA lines separately, so which lines this gate waits for is
-  # the matrix's own word and not a second list kept here. Every line is a GA line since
-  # 8.10 went GA on 2026-09-29, so this gate waits for all three of them today. See
-  # decision 14 in the repository's DECISIONS.md.
+  # The first job. A release needs a green run of the line matrix on its commit, which tests every
+  # line against its own cluster. The build of main is not enough: it tests the current GA line and
+  # only compiles the others. Nothing else on the commit may be red or running. The commit can be
+  # on any branch, a hotfix branch for example. Every other job comes after this one, and no input
+  # skips it. See decision 44 in the repository's DECISIONS.md.
   #
-  # The gate is the nightly matrix itself, called here, and not a look at what the matrix
-  # said last night. Reading last night's result would be cheaper, and it would prove less
-  # than it looks. This repository compiles against SNAPSHOTs of the VanillaBP Camunda 8
-  # adapter and of the cockpit's extensions-commons, and every build fetches the newest of
-  # them at the moment it runs. So a green run of last night says that the
-  # code of that commit worked with the artifacts of that night, and the release publishes
-  # today's. The commit is the smaller half of the question. Running the matrix inside the
-  # release builds the commit which is released against the artifacts it is released
-  # against, and it needs no rule about what "the same commit" means after a merge.
-  #
-  # It costs the release about forty minutes. A release is dispatched by hand and happens a
-  # few times a year, so that is cheap, and there is no way past it: a line published with a
-  # defect which was already known cannot be taken back off Maven Central.
-  #
-  # See decision 9 in the repository's DECISIONS.md.
-  lines:
-    # the matrix reads the snapshots of the other VanillaBP repositories from GitHub
-    # Packages, see line-matrix.yaml. A called workflow gets no more than its caller allows
+  # A red preview line makes a run of the matrix red. Such a line may not hold up a release, so
+  # somebody then starts the matrix again without 'preview-line-counts'. There is no preview line
+  # today. See decision 14 in the repository's DECISIONS.md.
+  commit-is-green:
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: read
-    uses: ./.github/workflows/line-matrix.yaml
-
-  # The gate itself. It runs whatever the matrix did, because this job and not the matrix
-  # decides which lines a release waits for, and it still has to read which lines were red
-  # when the matrix ended red. The answer is the 'broken-ga-lines' output, and an empty one
-  # means the matrix never got far enough to say.
-  #
-  # The matrix is called above without 'preview-line-counts', so the job the night reads
-  # asks the GA lines alone here and this gate stays green on a red preview line. The run of
-  # the release stays green with it, because the job of a preview line carries
-  # 'continue-on-error' in the matrix. There is no preview line today, so this gate reads
-  # every line. See decision 14 in the repository's DECISIONS.md.
-  ga-lines-verified:
-    if: always()
-    needs: lines
-    runs-on: ubuntu-latest
+      actions: read
+      checks: read
+      statuses: read
     steps:
-      - name: Every GA line is green
+      - uses: actions/checkout@v7
+      - name: Refuse a commit which has not passed all tests
         env:
-          BROKEN: "${{ needs.lines.outputs.broken-ga-lines }}"
+          GH_TOKEN: "${{ github.token }}"
         run: |
-          echo "lines: ${{ needs.lines.result }}"
-          case "$BROKEN" in
-            none)
-              echo "Every GA line built and tested green, so this release may go out." ;;
-            "")
-              echo "The matrix did not get far enough to say which lines built, so nothing" >&2
-              echo "here says this release is safe. Read the jobs of the matrix above." >&2
-              exit 1 ;;
-            *)
-              echo "These GA lines did not build: ${BROKEN}" >&2
-              echo "A release publishes to Maven Central and cannot be taken back, so it" >&2
-              echo "waits until they are green." >&2
-              exit 1 ;;
-          esac
+          curl -fsSL -o "$RUNNER_TEMP/release-versions.sh" "$RELEASE_VERSIONS_SH"
+          bash "$RUNNER_TEMP/release-versions.sh" commit-is-green line-matrix.yaml
 
   # The live lines are not maintained here: they are the line-* profiles of the POM, which
   # also name the adapter of each line. So the release cannot fall behind the build. The
@@ -112,7 +72,7 @@ jobs:
   # out, because nothing has proven it and nothing claims it is proven: its version says
   # alpha.
   discover:
-    needs: ga-lines-verified
+    needs: commit-is-green
     runs-on: ubuntu-latest
     outputs:
       lines: "${{ steps.list.outputs.lines }}"
@@ -225,15 +185,14 @@ jobs:
           overwrite: true
       # 'clean', because classes compiled against one Camunda client are binary compatible
       # with no other one, so a stale target/ from the previous line fails at runtime
-      # rather than at compile time
+      # rather than at compile time. The tests ran in the line matrix, on this commit.
+      # Failsafe does not read '-DskipTests', hence '-DskipITs' as well.
       - name: "Release line ${{ matrix.line }}"
-        # No release has run yet, so this number is read off the publish workflow: that
-        # step does the same build and upload and takes 6.9 minutes at its worst. This one
-        # also signs and hands the artifacts to Maven Central, which is why it gets twice
-        # what the publish gets. The lines release one at a time, so a line which hangs
-        # holds every line after it.
-        timeout-minutes: 60
-        run: mvn --batch-mode --no-transfer-progress
+        # With all tests this step took six minutes at its worst, in a release train. Without
+        # a train it also waits for Maven Central to check the bundle. The lines release one
+        # at a time, so a line which hangs holds every line after it.
+        timeout-minutes: 30
+        run: mvn --batch-mode --no-transfer-progress -DskipTests -DskipITs
           -Pline-${{ matrix.line }},release,central-portal
           -Drevision=${{ github.event.inputs.release_version }}-${{ matrix.line }}
           $TRAIN_ARGS clean deploy
@@ -284,7 +243,8 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
           # The lines were built with the released versions of VanillaBP, so the tag points at
-          # a commit which has them. That commit is on no branch, and main keeps its SNAPSHOTs.
+          # a commit which has them. That commit is on no branch, and the branch the release was
+          # started on keeps its SNAPSHOTs.
           if [ -s "$RUNNER_TEMP/release-versions/raised.patch" ]; then
             git apply "$RUNNER_TEMP/release-versions/raised.patch"
             { echo "Prepare release v$VERSION"; echo; cat "$RUNNER_TEMP/release-versions/raised-versions.txt"; } \
