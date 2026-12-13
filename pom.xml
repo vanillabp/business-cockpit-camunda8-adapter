@@ -112,6 +112,11 @@
          carries the image and the secondary storage of its line as a filtered resource, and
          ClusterUnderTest reads them from it. A property here would only look like it decides
          something, which is what the one that stood here did. -->
+    <!-- A pin of our own, which beats both platform BOMs on purpose: the protobuf runtime the
+         newest Camunda client needs. The entry for protobuf-java in the dependencyManagement
+         below says why it stands in the root and when it can go: once every platform BOM a
+         module of this build reads manages at least the protobuf of the newest client. See
+         decisions 12 and 42 in the repository's DECISIONS.md. -->
     <protobuf.version>4.36.2</protobuf.version>
     <!-- No platform version stands here. The Spring Boot BOM is imported in
          spring-boot-parent/pom.xml and the Quarkus BOM in quarkus/pom.xml, each with its own
