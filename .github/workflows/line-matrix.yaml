@@ -4,22 +4,31 @@ name: Release lines
 # change is still there. It runs here once a night on top of that, which is what answers a
 # line broken by something outside the repository, an alpha rewritten under us for example.
 "on":
+  # Started by hand, it tests any branch and publishes nothing. A release asks GitHub for a
+  # green run of this workflow on its commit, so on a hotfix branch somebody starts it before
+  # the release. See decision 44 in the repository's DECISIONS.md.
   workflow_dispatch:
-  # Two callers. The pull-request checks run the matrix on every pull request, and the
-  # release runs it as its gate, because no GA line of a release may be red. Both read the
-  # output below, which leaves the preview line out, and both call without the input below,
-  # so the job 'lines-verified' asks the GA lines alone for them. Every line is a GA line
+    inputs:
+      preview-line-counts:
+        description: Whether a red preview line makes this run red. Turn it off to get a run a
+          release accepts although the preview line is broken. No line is a preview line today.
+        type: boolean
+        required: false
+        default: true
+  # The pull-request checks run the matrix on every pull request. They read the output below,
+  # which leaves the preview line out, and they call without the input below, so the job
+  # 'lines-verified' asks the GA lines alone for them. Every line is a GA line
   # since 8.10 went GA on 2026-09-29, so both answers are the same answer today and the
   # difference waits for the first 8.11 pre-release. A red preview line leaves their run
   # green too, and that is the 'continue-on-error' of the matrix job rather than anything a
-  # caller does. See decisions 9 and 14 in the repository's DECISIONS.md.
+  # caller does. See decision 14 in the repository's DECISIONS.md.
   workflow_call:
     inputs:
       preview-line-counts:
         description: Whether a red preview line makes the job 'lines-verified' red, and
           with it the run of the caller. Off by default, because a defect of the
           pre-release a preview line is built against may cost a night and may not cost
-          a pull request or a release. No line is a preview line today, so this input
+          a pull request. No line is a preview line today, so this input
           changes nothing until the first 8.11 pre-release. See decision 14 in the
           repository's DECISIONS.md.
         type: boolean
@@ -159,7 +168,7 @@ jobs:
             maven-lines-${{ hashFiles('**/pom.xml') }}-
             maven-lines-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
-      - uses: ./.github/actions/forget-cached-snapshots
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       - name: "Build and test line ${{ matrix.line }}"
         # The long step of this workflow: the integration tests start a cluster. The
         # worst run on record took 42 minutes. That one was a failing 8.10 line whose
@@ -293,7 +302,7 @@ jobs:
       # a release do not get past this condition.
       - name: Keep our own snapshots out of the Maven cache
         if: matrix.line == fromJSON(needs.discover.outputs.lines)[0] && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Release lines')) && github.ref == 'refs/heads/main'
-        uses: ./.github/actions/forget-cached-snapshots
+        uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       # The key comes from the restore step, because the build has added copies of the POMs
       # under target, and hashFiles would read a different key here than at the start.
       - uses: actions/cache/save@v6
@@ -305,12 +314,13 @@ jobs:
   # One name that never changes while the matrix grows and shrinks with the lines. The night
   # is who reads it, and there it means every line of the matrix, a preview line included.
   #
-  # A caller does not read it: build.yaml requires 'line-pins-verified' and the release
-  # requires 'ga-lines-verified', and both of those read the GA lines alone. But a red job of
+  # A caller does not read it: build.yaml requires 'line-pins-verified', which reads the GA
+  # lines alone. But a red job of
   # a called workflow colours the whole run of its caller, so this job made every pull
   # request red while the gate of that pull request was green. That is what the input is for.
-  # A caller leaves it at 'false' and this job then asks the GA lines only; the night has no
-  # input at all and asks every line. A defect of a pre-release may cost a night, it may not
+  # A caller leaves it at 'false' and this job then asks the GA lines only. The night asks every
+  # line, and so does a run started by hand unless somebody turns the input off, which is how a
+  # release gets past a red preview line. A defect of a pre-release may cost a night, it may not
   # cost a pull request or a release. While no line is a preview line, which is the case
   # since 8.10 went GA, both questions have the same answer. See decision 14 in the
   # repository's DECISIONS.md.
@@ -329,9 +339,9 @@ jobs:
     steps:
       - name: Every line built
         env:
-          # The night and a dispatch ARE this workflow, they do not call it, so there is no
-          # input and this is empty. Empty therefore has to mean that the preview line
-          # counts, and only the word 'false' from a caller turns it off.
+          # A run started by hand says 'true' unless somebody turned it off, and a run of a
+          # schedule has no input, so this is empty. Empty therefore has to mean that the
+          # preview line counts, and only the word 'false' turns it off.
           COUNT_PREVIEW: "${{ inputs.preview-line-counts }}"
           BROKEN_ALL: "${{ needs.ga-lines.outputs.broken-all }}"
           BROKEN: "${{ needs.ga-lines.outputs.broken }}"
@@ -358,7 +368,7 @@ jobs:
           esac
 
   # The same matrix, read without the preview line, for the callers which need that answer.
-  # Both of them do: a preview line is built against a pre-release which is rewritten under
+  # The pull-request checks do: a preview line is built against a pre-release which is rewritten under
   # us, and a defect of that may cost a night, it may not cost a pull request or a release.
   # Such a line still builds here, its job is there to read, and a red one still gets its
   # issue in the night. There is none today, so 'broken' and 'broken-all' hold the same

@@ -47,7 +47,7 @@ jobs:
       # the Maven the publish of main runs with, see publish-snapshots.yaml for why it is not
       # the 3.10 of the runner image
       - name: Use Maven 3.9
-        uses: ./.github/actions/use-maven
+        uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
       - uses: actions/setup-java@v6
         with:
           java-version: 25
@@ -62,7 +62,7 @@ jobs:
             maven-${{ hashFiles('**/pom.xml') }}-
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
-      - uses: ./.github/actions/forget-cached-snapshots
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       # 'install' and not 'install verify': install already runs every phase verify has,
       # so naming both makes Maven walk two lifecycles per module. The tests skip their
       # second run, the compiler does not, and every javac warning is reported twice. It
@@ -112,7 +112,7 @@ jobs:
             maven-${{ hashFiles('**/pom.xml') }}-
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
-      - uses: ./.github/actions/forget-cached-snapshots
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       - name: The public API is the same on every line
         # Builds the API of every line, with no cluster. The worst run on record took
         # 3.7 minutes and the median 2.5.
@@ -192,7 +192,8 @@ jobs:
   # measurements say. A line added later costs another runner, and it costs this job nothing
   # as long as it is not the slowest one.
   #
-  # The release calls the matrix itself, so what happens here does not touch it.
+  # A release does not read this run. It asks for a run of line-matrix.yaml on its commit, see
+  # decision 44 in the repository's DECISIONS.md.
   #
   # Called without 'preview-line-counts', so the job the night reads asks the GA lines alone
   # here. Every line is a GA line today, so that asks for all of them, and the input is what

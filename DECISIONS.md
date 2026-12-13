@@ -262,7 +262,7 @@ A user of this adapter sees two things change. A report carries what the case sa
 happened, not what it said when the report went out. That is the whole point. And a report which cannot be built never goes out at all, where it used to go out
 late.
 
-## 9. An old line holds up a release, not a pull request - which lines a release waits for narrowed by decision 14, which lines a pull request builds replaced by decision 15
+## 9. An old line holds up a release, not a pull request - which lines a release waits for narrowed by decision 14, which lines a pull request builds replaced by decision 15, how a release asks replaced by decision 44
 
 A pull request builds the current GA line and tests it against that line's cluster. Every other
 line waits for the nightly matrix. Only a pull request which moves a pin runs the matrix itself,
@@ -609,6 +609,9 @@ The tag has the same name and the same meaning in
 repositories doing the same thing two ways would make every reader learn it twice. See decision 43
 in the DECISIONS.md of that repository.
 
+*Since decision 44 (2026-12-11) a release does not read `broken-ga-lines` any more. It asks for a
+green run of the matrix, and decision 44 says how a red preview line still holds up no release.*
+
 A red preview line holds up no pull request and no release. That line is built against an alpha
 which Camunda rewrites under us. A defect of the alpha may cost a night, but it may not cost a
 release of the GA lines. So the matrix hands out `broken-ga-lines` beside its own result. The job
@@ -667,6 +670,9 @@ its own pins by Renovate. So a pin which fell behind turns a pull request red wh
 do with it, until somebody raises it. A warning would buy that pull request its green run back and
 give up what decision 10 is for. An older client against a newer cluster breaks nothing and
 proves less, and a warning is exactly how that stayed unseen on two lines at once.
+
+*Decision 44 replaced the first of the two things below on 2026-12-11. A release no longer calls the
+matrix. It asks for a green run of it.*
 
 Two things stayed. The release calls the matrix itself, before anything is built for publication,
 which is the other half of decision 9 and is untouched. And the check counts the GA lines rather
@@ -1722,4 +1728,34 @@ quotes, a key which is not set).
 - `Camunda8SuspensionCheckInterval`
 - `Camunda8CockpitEmptyValues`
 - `README.md`, section "A suspended workflow"
+
+## 44. A release runs no tests, it asks for a green run of the line matrix on its commit - replaces how a release asks in decision 9
+
+**Why.** Decision 9 called the matrix inside every release. That cost forty minutes for tests which
+had run on the same commit already. A release runs no tests any more, in no VanillaBP repository.
+
+**What holds.**
+
+- The commit which is released must have passed all tests before. Here only a run of
+  `line-matrix.yaml` counts, because the build of `main` tests the current GA line and just compiles
+  the others. A run of the night counts, and so does one which somebody started by hand.
+- The first job of `release.yaml` asks GitHub for that run, with `release-versions.sh
+  commit-is-green` of `vanillabp/maven-release-parent`. Nothing else on the commit may be red or
+  still running. Every other job comes after it, and no input skips it.
+- The commit can be on any branch, so a hotfix is released the same way. Nothing tests a hotfix
+  branch by itself, so somebody starts the matrix there first. It publishes nothing.
+- A red preview line still holds up no release, which is decision 14. A run of the night is red when
+  that line is. Then somebody starts the matrix again by hand with `preview-line-counts` turned off.
+  That run is green when every GA line is, and a later green run takes the place of the red one.
+- The rest of decision 9 holds: an old line holds up a release, and a red line gets an issue.
+
+**What it gives up.** Decision 9 wanted the tests to meet the SNAPSHOTs of the moment of the release.
+Now they met those of the moment the matrix ran. The release itself builds against released versions
+of VanillaBP, which the matrix did not test in either case.
+
+**Where it is referenced.**
+
+- `.github/workflows/release.yaml`, the job `commit-is-green`
+- `.github/workflows/line-matrix.yaml` and `.github/workflows/build.yaml`, in comments
+- `README.md`, the sections "What proves a line" and "What CI runs"
 
