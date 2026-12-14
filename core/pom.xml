@@ -93,21 +93,13 @@
     </dependency>
     <dependency>
       <!-- brings the output suppression every VanillaBP test class registers, and with it the
-        Mockito the cluster's own types are stood in with -->
+        Mockito the cluster's own types are stood in with. It also holds PublishedPom, which
+        says what a flattened published POM promises an application. Every VanillaBP repository
+        which publishes flattened POMs reads the same class, so this module keeps no copy of
+        its own. See decision 12 in the repository's DECISIONS.md. The class needs nothing but
+        the JDK, so it puts no cluster and no Testcontainers on this module's test classpath. -->
       <groupId>io.vanillabp</groupId>
       <artifactId>test-utils</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <!-- holds PublishedPom, which says what the POM of a Camunda 8 adapter promises an
-        application. The adapter publishes that module once per release line, so this module
-        checks with the assertions of the line it compiles against and keeps no copy of its
-        own. See decision 12 in the repository's DECISIONS.md.
-        The class used to sit in 'camunda8-adapter-test-support', which starts clusters and
-        so put Testcontainers on this module's test classpath. Nothing here wants a cluster.
-        The module named here holds that one class and needs nothing but the JDK. -->
-      <groupId>io.vanillabp</groupId>
-      <artifactId>camunda8-adapter-published-pom</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

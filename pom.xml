@@ -61,6 +61,15 @@
          DECISIONS.md. -->
     <lombok.version>1.18.48</lombok.version>
     <adapter-platform.version>2.0.1</adapter-platform.version>
+    <!-- The one platform artifact which reads a snapshot: test-utils holds PublishedPom, which
+         the release 2.0.1 does not have yet. It is a test dependency, so no published POM
+         names it, and every other platform artifact stays at the release above. Set this
+         back to ${adapter-platform.version} with the next platform release. A release of this
+         repository needs no hand on it before that: the step 'raise' of the release workflow
+         turns an io.vanillabp version x-SNAPSHOT into x once x is on Maven Central. Until then
+         the snapshot comes from the snapshot repository which release-parent names, or from
+         GitHub Packages in the workflows, see .github/maven/settings.xml. -->
+    <test-utils.version>2.0.2-SNAPSHOT</test-utils.version>
     <!-- the Business Cockpit itself: extensions-commons is the platform-neutral half of
          this extension and is consumed as a published artifact, never copied -->
     <business-cockpit.version>1.0.0</business-cockpit.version>
@@ -244,14 +253,15 @@
         <artifactId>camunda8-adapter-test-support</artifactId>
         <version>${camunda8-adapter.version}</version>
       </dependency>
-      <!-- what a published POM of a Camunda 8 adapter has to promise, published by the
-           adapter per release line as well. A module of its own over there since the adapter
-           moved it out of its test support, so that a test asking only this question keeps
-           Testcontainers off its classpath. Only 'core' reads it. -->
+      <!-- ahead of the BOM above, see the property 'test-utils.version'. A version written here
+           beats the one an imported BOM manages. The scope is 'test' here as well, so the
+           snapshot can never reach what an application resolves, even from a module which
+           forgets the scope. -->
       <dependency>
         <groupId>io.vanillabp</groupId>
-        <artifactId>camunda8-adapter-published-pom</artifactId>
-        <version>${camunda8-adapter.version}</version>
+        <artifactId>test-utils</artifactId>
+        <version>${test-utils.version}</version>
+        <scope>test</scope>
       </dependency>
       <!-- scope 'provided', here and at every declaration a module adds: Lombok translates
            our source and has no work left once the class file exists, so no application using
@@ -272,6 +282,30 @@
   <build>
     <pluginManagement>
       <plugins>
+        <plugin>
+          <!-- What uploads to Maven Central, a release through the profile 'central-portal' of
+               release-parent and a snapshot through the profile 'publish-snapshots' below. It
+               gathers every module of the reactor into one bundle, the three parent POMs
+               included. No published POM names a parent, because the flatten plugin drops it,
+               so nobody needs them. They only cost files, and Sonatype counts every file the
+               namespace io.vanillabp publishes in a month. Each parent is four files, the POM,
+               its signature and two checksums, so three parents on three lines are 36 files a
+               release.
+               The parents are named here and not by a property each parent sets for itself. A
+               property is inherited: a parent which set it to its own artifactId would hand
+               the value on, and each child would read its own artifactId and leave the bundle
+               too. The list is the same in every module, and the plugin leaves out a module
+               whose artifactId is on it. A new parent POM goes on this list. -->
+          <groupId>org.sonatype.central</groupId>
+          <artifactId>central-publishing-maven-plugin</artifactId>
+          <configuration>
+            <excludeArtifacts>
+              <excludeArtifact>businesscockpit-camunda8-adapter-parent</excludeArtifact>
+              <excludeArtifact>businesscockpit-camunda8-adapter-spring-boot-parent</excludeArtifact>
+              <excludeArtifact>businesscockpit-camunda8-adapter-quarkus-parent</excludeArtifact>
+            </excludeArtifacts>
+          </configuration>
+        </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>

@@ -4,7 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import io.vanillabp.camunda8.test.PublishedPom;
+import io.vanillabp.integration.test.utils.PublishedPom;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -24,9 +24,8 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * flatten plugin ended that, and this test keeps it that way. See decisions 12 and 32 in the
  * repository's DECISIONS.md.
  * <p>
- * What the assertions know sits in {@link PublishedPom} of 'camunda8-adapter-published-pom',
- * published by the VanillaBP Camunda 8 adapter on the same release lines as this repository.
- * Both repositories build a Camunda 8 adapter, both make the same promise, and a copy of the
+ * What the assertions know sits in {@link PublishedPom} of the platform's 'test-utils'. Every
+ * VanillaBP repository which publishes flattened POMs makes the same promise, and a copy of the
  * check in each of them would drift. This test is the caller: it names the artifact, the
  * versions expected of it, the repository it comes from and the run it belongs to.
  * <p>
