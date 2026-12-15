@@ -184,6 +184,15 @@ jobs:
             maven-lines-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # Maven runs with --no-transfer-progress, so the log never says what it downloaded. A
+      # line which fetches everything from Maven Central looks the same as one which found it
+      # all in the cache, until Central starts to answer with 429. So the files in the Maven
+      # repository are counted here and again at the end of the job, and the summary of the
+      # job shows the difference.
+      - name: Count the files of the Maven repository before the build
+        run: |
+          before=$(find ~/.m2/repository -type f 2>/dev/null | wc -l)
+          echo "MAVEN_FILES_BEFORE=${before}" >> "$GITHUB_ENV"
       - name: "Build and test line ${{ matrix.line }}"
         # The long step of this workflow: the integration tests start a cluster. The
         # worst run on record took 42 minutes. That one was a failing 8.10 line whose
@@ -290,6 +299,22 @@ jobs:
             -Dincludes=com.google.protobuf:protobuf-java \
             -DoutputFile=target/protobuf-tree.txt
           bin/protobuf-pin.sh "${LINE}" core/target/protobuf-tree.txt
+      # After every step which runs Maven, because the checks above fetch plugins as well.
+      - name: What this line downloaded into the Maven repository
+        if: always()
+        env:
+          LINE: "${{ matrix.line }}"
+        run: |
+          after=$(find ~/.m2/repository -type f 2>/dev/null | wc -l)
+          before="${MAVEN_FILES_BEFORE:-0}"
+          {
+            echo "### Maven repository of line ${LINE}"
+            echo
+            echo "| from the cache | at the end | added by this job |"
+            echo "| ---: | ---: | ---: |"
+            echo "| ${before} | ${after} | $((after - before)) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Line ${LINE} started with ${before} files in the Maven repository and ended with ${after}."
       # What this line did, written down for the job 'ga-lines' below. A matrix cannot hand
       # one result per line to another job: every job of it writes the same output and the
       # last one to finish overwrites the rest. So each line leaves a file named after
