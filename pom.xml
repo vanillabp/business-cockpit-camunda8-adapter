@@ -272,11 +272,10 @@
                namespace io.vanillabp publishes in a month. Each parent is four files, the POM,
                its signature and two checksums, so three parents on three lines are 36 files a
                release.
-               The parents are named here and not by a property each parent sets for itself. A
-               property is inherited: a parent which set it to its own artifactId would hand
-               the value on, and each child would read its own artifactId and leave the bundle
-               too. The list is the same in every module, and the plugin leaves out a module
-               whose artifactId is on it. A new parent POM goes on this list. -->
+               The three parents are named here, in one place, so this list says which POMs
+               stay off Maven Central. The list is the same in every module, and the plugin
+               leaves out a module whose artifactId is on it. A new parent POM goes on this
+               list. -->
           <groupId>org.sonatype.central</groupId>
           <artifactId>central-publishing-maven-plugin</artifactId>
           <configuration>
