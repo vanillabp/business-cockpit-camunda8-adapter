@@ -556,6 +556,9 @@ commit.
 It deploys no snapshot, so it can run beside a publish.
 `release-lines-issue.yaml` runs after each nightly run of
 the matrix and opens or updates the GitHub issue of a line which broke.
+`main-build-issue.yaml` does the same for `publish-snapshots.yaml`, the build of `main` after a
+push, with the label `main-build`. A red push and a red night within 24 hours share one issue, and
+each text says which of the two wrote it.
 `client-api-changes.yaml` runs every morning and opens or updates the pull request which asks
 whether a new Camunda client needs a change here, see [Release lines](#release-lines).
 

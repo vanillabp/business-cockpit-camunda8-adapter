@@ -1,4 +1,7 @@
 name: Publish snapshots
+# main-build-issue.yaml lists this workflow by its name, so a rename has to change it there
+# as well, or a red build of main stops opening an issue.
+#
 # Only a push to main publishes the snapshots. Other repositories compile against the
 # shared snapshot coordinates, so what gets published has to be what main holds, not
 # whatever branch was pushed last.
