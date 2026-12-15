@@ -451,11 +451,13 @@ a protobuf the adapter's POM named would arrive here as a transitive version, wh
 Boot BOM this build imports would beat. So the number stays here, and the night checks it.
 
 The VanillaBP Camunda 8 adapter found the same fault in its own artifacts on the same day and
-answered it the same way, which is its decision 39. It now holds what the check knows. The class
-`PublishedPom` sits in `camunda8-adapter-published-pom`, and that adapter publishes the module on
-the same release lines this repository builds against. It stood in
-`camunda8-adapter-test-support` until 2026-09-22. That module starts clusters, so a test which
-wanted this one class got Testcontainers as well, and `core` wants no cluster.
+answered it the same way, which is its decision 39. The class `PublishedPom` which holds what the
+check knows sits in `io.vanillabp:test-utils` of the platform now, because every VanillaBP
+repository which publishes flattened POMs makes the same promise. Before that it sat in modules of
+that adapter: in `camunda8-adapter-test-support` until 2026-09-22, then in
+`camunda8-adapter-published-pom`. The first starts clusters, so a test which wanted this one class
+got Testcontainers as well, and `core` wants no cluster. `test-utils` needs nothing but the JDK
+for this class.
 `Camunda8PublishedPomTest` is the caller. It names what is ours: the artifact, the client of this
 line, the address of this repository and the run a failure came from.
 Two copies of one check drift apart, and a check like this one is only worth something while it

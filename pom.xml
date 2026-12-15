@@ -60,10 +60,10 @@
          only goes if Quarkus 4 takes Lombok on. See decision 42 in the repository's
          DECISIONS.md. -->
     <lombok.version>1.18.48</lombok.version>
-    <adapter-platform.version>2.0.1</adapter-platform.version>
+    <adapter-platform.version>2.0.2-SNAPSHOT</adapter-platform.version>
     <!-- the Business Cockpit itself: extensions-commons is the platform-neutral half of
          this extension and is consumed as a published artifact, never copied -->
-    <business-cockpit.version>1.0.0</business-cockpit.version>
+    <business-cockpit.version>1.0.1-SNAPSHOT</business-cockpit.version>
     <!-- The version of every artifact, resolved into the published POMs by the flatten
          plugin. It names the line, because every line publishes a snapshot of its own. A
          plain 'mvn install' builds 1.0.1-8.10-SNAPSHOT of the current GA line, the same
@@ -244,15 +244,6 @@
         <artifactId>camunda8-adapter-test-support</artifactId>
         <version>${camunda8-adapter.version}</version>
       </dependency>
-      <!-- what a published POM of a Camunda 8 adapter has to promise, published by the
-           adapter per release line as well. A module of its own over there since the adapter
-           moved it out of its test support, so that a test asking only this question keeps
-           Testcontainers off its classpath. Only 'core' reads it. -->
-      <dependency>
-        <groupId>io.vanillabp</groupId>
-        <artifactId>camunda8-adapter-published-pom</artifactId>
-        <version>${camunda8-adapter.version}</version>
-      </dependency>
       <!-- scope 'provided', here and at every declaration a module adds: Lombok translates
            our source and has no work left once the class file exists, so no application using
            our artifacts may find it on its runtime classpath. Writing 'optional' here does not
@@ -272,6 +263,29 @@
   <build>
     <pluginManagement>
       <plugins>
+        <plugin>
+          <!-- What uploads to Maven Central, a release through the profile 'central-portal' of
+               release-parent and a snapshot through the profile 'publish-snapshots' below. It
+               gathers every module of the reactor into one bundle, the three parent POMs
+               included. No published POM names a parent, because the flatten plugin drops it,
+               so nobody needs them. They only cost files, and Sonatype counts every file the
+               namespace io.vanillabp publishes in a month. Each parent is four files, the POM,
+               its signature and two checksums, so three parents on three lines are 36 files a
+               release.
+               The three parents are named here, in one place, so this list says which POMs
+               stay off Maven Central. The list is the same in every module, and the plugin
+               leaves out a module whose artifactId is on it. A new parent POM goes on this
+               list. -->
+          <groupId>org.sonatype.central</groupId>
+          <artifactId>central-publishing-maven-plugin</artifactId>
+          <configuration>
+            <excludeArtifacts>
+              <excludeArtifact>businesscockpit-camunda8-adapter-parent</excludeArtifact>
+              <excludeArtifact>businesscockpit-camunda8-adapter-spring-boot-parent</excludeArtifact>
+              <excludeArtifact>businesscockpit-camunda8-adapter-quarkus-parent</excludeArtifact>
+            </excludeArtifacts>
+          </configuration>
+        </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
