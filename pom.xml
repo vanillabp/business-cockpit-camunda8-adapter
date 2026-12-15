@@ -60,19 +60,10 @@
          only goes if Quarkus 4 takes Lombok on. See decision 42 in the repository's
          DECISIONS.md. -->
     <lombok.version>1.18.48</lombok.version>
-    <adapter-platform.version>2.0.1</adapter-platform.version>
-    <!-- The one platform artifact which reads a snapshot: test-utils holds PublishedPom, which
-         the release 2.0.1 does not have yet. It is a test dependency, so no published POM
-         names it, and every other platform artifact stays at the release above. Set this
-         back to ${adapter-platform.version} with the next platform release. A release of this
-         repository needs no hand on it before that: the step 'raise' of the release workflow
-         turns an io.vanillabp version x-SNAPSHOT into x once x is on Maven Central. Until then
-         the snapshot comes from the snapshot repository which release-parent names, or from
-         GitHub Packages in the workflows, see .github/maven/settings.xml. -->
-    <test-utils.version>2.0.2-SNAPSHOT</test-utils.version>
+    <adapter-platform.version>2.0.2-SNAPSHOT</adapter-platform.version>
     <!-- the Business Cockpit itself: extensions-commons is the platform-neutral half of
          this extension and is consumed as a published artifact, never copied -->
-    <business-cockpit.version>1.0.0</business-cockpit.version>
+    <business-cockpit.version>1.0.1-SNAPSHOT</business-cockpit.version>
     <!-- The version of every artifact, resolved into the published POMs by the flatten
          plugin. It names the line, because every line publishes a snapshot of its own. A
          plain 'mvn install' builds 1.0.1-8.10-SNAPSHOT of the current GA line, the same
@@ -252,16 +243,6 @@
         <groupId>io.vanillabp</groupId>
         <artifactId>camunda8-adapter-test-support</artifactId>
         <version>${camunda8-adapter.version}</version>
-      </dependency>
-      <!-- ahead of the BOM above, see the property 'test-utils.version'. A version written here
-           beats the one an imported BOM manages. The scope is 'test' here as well, so the
-           snapshot can never reach what an application resolves, even from a module which
-           forgets the scope. -->
-      <dependency>
-        <groupId>io.vanillabp</groupId>
-        <artifactId>test-utils</artifactId>
-        <version>${test-utils.version}</version>
-        <scope>test</scope>
       </dependency>
       <!-- scope 'provided', here and at every declaration a module adds: Lombok translates
            our source and has no work left once the class file exists, so no application using
