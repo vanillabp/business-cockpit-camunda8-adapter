@@ -388,6 +388,14 @@ What line 8.8 and line 8.9 still cannot say is written down in `GAPS.md`.
 
 ## 12. A line hands an application its own client and nothing else of ours
 
+*Note of 2026-12-15: where this entry says what a client "asked for", it is the protobuf version
+the POM of the client declares. That is not always the version of the client's generated code (the
+"gencode"), which is what protobuf checks at runtime. From `8.10.0-rc3` on, the 8.10 client
+declares 4.36.2 while its generated classes check for 4.34.2. The pin follows the declared version
+of the newest client, and that is never older than the gencode. So the pin is right, and the check
+of `bin/protobuf-pin.sh` may ask for more than needed but never for too little. The decision itself
+is unchanged.*
+
 This repository is published once per Camunda 8 minor so that an application can stay on the
 cluster it has. The POM is what keeps that promise, because the POM is what puts a Camunda client
 on the application's classpath. Until 2026-09-20 it did not keep it.

@@ -281,7 +281,10 @@ jobs:
         # generated against a newer protobuf than the pin makes the adapter refuse to boot,
         # and before this step that showed up as a red night with an
         # ExceptionInInitializerError and no word about the pin. So the line reads what its
-        # build resolves and names both versions and the property to raise. It runs on every
+        # build resolves and names both versions and the property to raise. It compares the
+        # version the client's POM declares, because no POM names the generated code. That
+        # version is never older than the generated code, so the check may ask for more than
+        # needed and never for too little. It runs on every
         # line rather than the newest alone, because the one pin serves them all. See
         # decision 12 in the repository's DECISIONS.md.
         #
