@@ -70,6 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       lines: "${{ steps.list.outputs.lines }}"
+      # the version in front of the line, which every line builds its snapshot under
+      version: "${{ steps.list.outputs.version }}"
       # Which line is the preview line, and it has to be known BEFORE the matrix starts:
       # the job below is allowed to break for that line alone, and GitHub reads
       # 'continue-on-error' when it creates the job and not when the job ends.
@@ -101,6 +103,16 @@ jobs:
             | jq -R -s -c 'split("\n")[:-1]')
           echo "lines=${list}" >> "$GITHUB_OUTPUT"
           echo "Building lines: ${list}"
+          # The version in front of the line, read from the default revision of the POM, for
+          # example 1.0.1 out of 1.0.1-8.10-SNAPSHOT. A release raises that revision through a
+          # pull request, so the version stands in the POM alone and never has to be raised
+          # here as well.
+          version=$(sed -n 's|.*<revision>\([0-9][0-9.]*\)-[^<]*</revision>.*|\1|p' pom.xml)
+          if [ -z "${version}" ]; then
+            echo "pom.xml names no <revision> of the form 1.0.1-8.10-SNAPSHOT." >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
           # Asked here and nowhere else, so no two jobs can answer it differently: the
           # matrix below reads this to know which line may break, and the job 'ga-lines'
           # reads it to know which lines a caller waits for.
@@ -116,6 +128,9 @@ jobs:
   line:
     needs: discover
     runs-on: ubuntu-latest
+    env:
+      # the version every Maven call of this line builds under, '<version>-<line>-SNAPSHOT'
+      REVISION: "${{ needs.discover.outputs.version }}-${{ matrix.line }}-SNAPSHOT"
     # The preview line may break without colouring the run, and no other line may. A failed
     # job of a called workflow fails the job of the caller, and a failed job makes the whole
     # run red, so a broken preview line made every pull request red while its gate was
@@ -182,7 +197,7 @@ jobs:
         # the one the line profile names. 'install' without 'verify': install runs every
         # phase verify has, and naming both compiled each module twice for nothing.
         run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress
-          -Pline-${{ matrix.line }} -Drevision=1.0.1-${{ matrix.line }}-SNAPSHOT
+          -Pline-${{ matrix.line }} -Drevision=${REVISION}
           clean install
       # A nightly line going red otherwise leaves nothing behind, so whoever reads the
       # matrix in the morning sees which test failed and never why. The reports hold what
@@ -235,7 +250,7 @@ jobs:
           unzip -p "$(jar_of camunda8-adapter)" META-INF/vanillabp/adapter-camunda8.properties
           image="$(echo "$properties" | sed -n 's|^cluster\.image=||p')"
           mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress --quiet \
-            "-Pline-${LINE}" "-Drevision=1.0.1-${LINE}-SNAPSHOT" \
+            "-Pline-${LINE}" "-Drevision=${REVISION}" \
             -pl core dependency:list \
             -DincludeGroupIds=io.camunda -DincludeArtifactIds=camunda-client-java \
             -DoutputFile=target/camunda-client.txt
@@ -270,7 +285,7 @@ jobs:
           set -euo pipefail
           # '-Dverbose' prints the version each path asked for, which the plain tree drops
           mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress --quiet \
-            "-Pline-${LINE}" "-Drevision=1.0.1-${LINE}-SNAPSHOT" \
+            "-Pline-${LINE}" "-Drevision=${REVISION}" \
             -pl core dependency:tree -Dverbose \
             -Dincludes=com.google.protobuf:protobuf-java \
             -DoutputFile=target/protobuf-tree.txt

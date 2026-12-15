@@ -66,13 +66,16 @@
     <business-cockpit.version>1.0.1-SNAPSHOT</business-cockpit.version>
     <!-- The version of every artifact, resolved into the published POMs by the flatten
          plugin. It names the line, because every line publishes a snapshot of its own. A
-         plain 'mvn install' builds 1.0.1-8.10-SNAPSHOT of the current GA line, the same
-         coordinates the registry has. Another line names its version as well, e.g.
-         '-Pline-8.8 -Drevision=1.0.1-8.8-SNAPSHOT', and so does a release, e.g.
-         '-Pline-8.8 -Drevision=1.0.1-8.8'. See README.md, section "Release lines".
-         The value cannot be '1.0.1-${camunda8.line}-SNAPSHOT': Maven accepts it, but the
+         plain 'mvn install' builds the snapshot of the current GA line, the same coordinates
+         the registry has. Another line names its version as well, e.g.
+         '-Pline-8.8 -Drevision=<version>-8.8-SNAPSHOT', and so does a release, e.g.
+         '-Pline-8.8 -Drevision=<version>-8.8'. See README.md, section "Release lines".
+         The value cannot be '<version>-${camunda8.line}-SNAPSHOT': Maven accepts it, but the
          Quarkus build stops on any placeholder inside 'revision'. See decision 35 in the
-         repository's DECISIONS.md. -->
+         repository's DECISIONS.md.
+         The workflows which build a line read <version> from this value, and a release
+         raises it to the next patch through a pull request. So the number stands here
+         alone. -->
     <revision>1.0.1-8.10-SNAPSHOT</revision>
     <!-- The release line this build produces. It is the same line scheme the VanillaBP
          Camunda 8 adapter uses, and it has to be, because this extension compiles against

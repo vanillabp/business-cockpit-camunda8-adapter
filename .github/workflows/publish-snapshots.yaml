@@ -6,7 +6,7 @@ name: Publish snapshots
 # shared snapshot coordinates, so what gets published has to be what main holds, not
 # whatever branch was pushed last.
 #
-# There is one snapshot per release line, 1.0.0-<line>-SNAPSHOT, so a project can try any
+# There is one snapshot per release line, <version>-<line>-SNAPSHOT, so a project can try any
 # line before it is released. The job 'snapshot' publishes them. The job 'coverage' first
 # builds and tests the current GA line, because the coverage report on GitHub Pages comes
 # from its tests. See decision 35 in the repository's DECISIONS.md.
@@ -153,6 +153,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       lines: "${{ steps.list.outputs.lines }}"
+      version: "${{ steps.list.outputs.version }}"
     steps:
       - uses: actions/checkout@v7
       - id: list
@@ -163,7 +164,14 @@ jobs:
             | jq -R -s -c 'split("\n")[:-1]')
           echo "lines=${list}" >> "$GITHUB_OUTPUT"
           echo "Publishing lines: ${list}"
-  # One snapshot per line, 1.0.0-<line>-SNAPSHOT, built against the Camunda 8 adapter of
+          # the version in front of the line, read the same way as in line-matrix.yaml
+          version=$(sed -n 's|.*<revision>\([0-9][0-9.]*\)-[^<]*</revision>.*|\1|p' pom.xml)
+          if [ -z "${version}" ]; then
+            echo "pom.xml names no <revision> of the form 1.0.1-8.10-SNAPSHOT." >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+  # One snapshot per line, <version>-<line>-SNAPSHOT, built against the Camunda 8 adapter of
   # that line. It skips the tests: the pull request ran every line through the matrix,
   # and the nightly matrix runs them again. What this job proves is that every line still
   # compiles against the adapter of its line.
@@ -216,7 +224,7 @@ jobs:
         # publish which hangs still ends before it blocks the next one for long.
         timeout-minutes: 20
         run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress
-          -Pline-${{ matrix.line }},publish-snapshots -Drevision=1.0.1-${{ matrix.line }}-SNAPSHOT
+          -Pline-${{ matrix.line }},publish-snapshots -Drevision=${{ needs.discover.outputs.version }}-${{ matrix.line }}-SNAPSHOT
           -Dmaven.test.skip=true -DskipITs
           clean deploy
         env:

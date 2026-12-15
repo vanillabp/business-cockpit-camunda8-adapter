@@ -275,7 +275,11 @@ out. No line leaves a test out today, and the property stays empty everywhere un
 A release carries its line, for example `1.0.0-8.8`, `1.0.0-8.9` and `1.0.0-8.10`. Snapshots carry
 the line as well: `<version>-8.8-SNAPSHOT`, `<version>-8.9-SNAPSHOT` and `<version>-8.10-SNAPSHOT`.
 `<version>` is the number the default `revision` in `pom.xml` starts with, so the snapshot of `main`
-always carries the version of the pom. A project can try the line it will use before that line is
+always carries the version of the pom. The workflows which build a line read `<version>` from
+there too. After a release, `release.yaml` opens a pull request from the branch `release/<version>`
+which raises the number to the next patch and keeps the released versions of VanillaBP which the
+release was built with. A release of the same version which runs again replaces that branch and
+reuses the pull request. A project can try the line it will use before that line is
 released. A build without a profile produces the current GA line, `<version>-8.10-SNAPSHOT`. Line
 `<line>` reads the snapshot `2.0.1-<line>-SNAPSHOT` of the Camunda 8 adapter, which publishes one snapshot per
 line too.
