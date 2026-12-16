@@ -49,6 +49,9 @@ jobs:
       github.event.workflow_run.head_branch == 'main'
       && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
+    # Reading the jobs and one log and writing one issue takes well under a minute. The
+    # limit is there for a GitHub API which does not answer.
+    timeout-minutes: 10
     permissions:
       contents: read
       # the jobs and the logs of the run which triggered this one
