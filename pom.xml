@@ -92,9 +92,12 @@
     <camunda8.line>8.10</camunda8.line>
     <!-- The VanillaBP Camunda 8 adapter this extension plugs into: it names the processing
          context the extension is wired with, and it brings the Camunda client. It is one
-         version per line. That adapter publishes a snapshot per line, so each line reads the
-         snapshot of its own line. A build without a profile is the current GA line and reads
-         that line's adapter. See decision 35 in the repository's DECISIONS.md. -->
+         version per line. That adapter publishes its releases and its snapshots per line, so
+         each line reads the adapter of its own line, at the version its property below names.
+         That is a release, or a snapshot while main needs a change of the adapter which is not
+         released yet. The step 'raise' of release.yaml turns such a snapshot into the released
+         version once that version is released. A build without a profile is the current GA line
+         and reads that line's adapter. See decision 35 in the repository's DECISIONS.md. -->
     <camunda8-adapter.version>${camunda8-adapter.version.line-8.10}</camunda8-adapter.version>
     <camunda8-adapter.version.line-8.8>2.0.1-8.8</camunda8-adapter.version.line-8.8>
     <camunda8-adapter.version.line-8.9>2.0.1-8.9</camunda8-adapter.version.line-8.9>

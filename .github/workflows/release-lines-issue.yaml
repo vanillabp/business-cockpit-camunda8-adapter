@@ -4,15 +4,17 @@ name: Release lines issue
 # line gets a GitHub issue, which stays until somebody has dealt with it. See decision 9 in
 # the repository's DECISIONS.md.
 #
-# One issue per line, never a second one for the same break: a line which is still red
-# tomorrow night gets a comment on the issue it already has. The label 'release-lines' and
-# a title which only names the line are what makes that issue findable again.
+# One issue per break, never a second one: a line which is still red tomorrow night gets
+# a comment on the issue it already has. The label 'release-lines' and a title which only
+# names the line are what makes the issue of a line findable again. That issue is not
+# always one of its own, see the next paragraph.
 #
 # A red push to main gets an issue as well, from main-build-issue.yaml. A red night and a red
 # push on the same day are one break, so they share one issue: when no issue of the line is
 # open, a red line comments on the issue of a push whose newest red report is less than 24
-# hours old. main-build-issue.yaml says why 24 hours and not the date. Every text says which
-# trigger wrote it, the night or a push, because that tells the reader what to do.
+# hours old, and says there when it is green again if its red report is the newest text.
+# main-build-issue.yaml says why 24 hours and not the date. Every text says which trigger
+# wrote it, the night or a push, because that tells the reader what to do.
 #
 # This is a workflow of its own rather than a step of the matrix, for two reasons. Writing
 # an issue needs 'issues: write', and the matrix is also called by the pull-request checks,

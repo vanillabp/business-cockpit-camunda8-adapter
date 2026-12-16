@@ -312,10 +312,11 @@ report of the line goes there too when the last text of that issue is a red repo
 Every text says whether the night or a push wrote it. A line which has an open issue of its own
 still comments there, and nothing in this repository closes an issue when a line is green again. An
 issue which a push opened says that `vanillabp/ops` closes it once the newest run it links to is
-green. One more sentence above is out of date: the night no longer tests snapshots of the Camunda 8
-adapter. Since `main` was raised after the release 1.0.0, every line builds against the released
-adapter of its line, `2.0.1-<line>`. The platform and the cockpit's `extensions-commons` come at the
-versions `pom.xml` names, snapshots at the moment. How a release asks is decision 44.
+green. One more sentence above is out of date: the night does not always test snapshots of the
+Camunda 8 adapter. It builds each line against the adapter version `pom.xml` names for that line,
+and the platform and the cockpit's `extensions-commons` at the versions `pom.xml` names for them.
+Each of those is a release or a snapshot, see the addendum to decision 35. How a release asks is
+decision 44.
 
 ## 10. The client pin of a line is the adapter's pin, raised by hand - superseded by decision 32, which takes the client from the adapter and keeps no pin here
 
@@ -1392,6 +1393,16 @@ Three things go away with this:
   now the version every line reads anyway.
 
 The rest of decision 32 stays: this repository names no Camunda client version.
+
+**Addendum:** the adapter versions above were the snapshots of their time. A line does not always
+read a snapshot of the adapter. When `main` was raised after the release 1.0.0, the three
+`camunda8-adapter.version.line-*` properties were set to the released adapter of each line,
+`2.0.1-<line>`, and no line read an adapter snapshot after that. What a line reads is whatever its
+property names: a release, or the snapshot `<adapter-version>-<line>-SNAPSHOT` while `main` needs a
+change of the adapter which is not released yet. The step `raise` of `release.yaml` turns such a
+snapshot into the released version once that version is released, and the pull request which raises
+`main` after a release keeps that version. Each line still reads the adapter of its own line, and
+what this repository publishes is still one snapshot per line.
 
 ## 36. The cockpit learns of a suspension by asking the cluster, once an hour by default - how the interval is written changed by decision 41
 
