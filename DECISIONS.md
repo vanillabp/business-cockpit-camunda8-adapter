@@ -303,6 +303,21 @@ workflow in about one run out of four, so three nights out of four it was green.
 would also mean the next red night opens a second one, and one break would end up spread over
 several. The person who merged the fix is the one who closes it.
 
+**Addendum:** a red line no longer always gets an issue of its own. `main-build-issue.yaml` now
+opens an issue with the label `main-build` when the build of `main` after a push is red. A red push
+and a red night within 24 hours are one break, so they share one issue, and whichever comes first
+opens it. When no issue of the line is open, `release-lines-issue.yaml` writes the red report of the
+line as a comment on the issue of a push whose newest red report is less than 24 hours old. A green
+report of the line goes there too when the last text of that issue is a red report of the same line.
+Every text says whether the night or a push wrote it. A line which has an open issue of its own
+still comments there, and nothing in this repository closes an issue when a line is green again. An
+issue which a push opened says that `vanillabp/ops` closes it once the newest run it links to is
+green. One more sentence above is out of date: the night does not always test snapshots of the
+Camunda 8 adapter. It builds each line against the adapter version `pom.xml` names for that line,
+and the platform and the cockpit's `extensions-commons` at the versions `pom.xml` names for them.
+Each of those is a release or a snapshot, see the addendum to decision 35. How a release asks is
+decision 44.
+
 ## 10. The client pin of a line is the adapter's pin, raised by hand - superseded by decision 32, which takes the client from the adapter and keeps no pin here
 
 *Superseded on 2026-10-14 by decision 32.* This repository names no client version any more. The
@@ -387,6 +402,14 @@ and this entry does not change it. Deleting an instance creates no job at all an
 What line 8.8 and line 8.9 still cannot say is written down in `GAPS.md`.
 
 ## 12. A line hands an application its own client and nothing else of ours
+
+*Note of 2026-12-15: where this entry says what a client "asked for", it is the protobuf version
+the POM of the client declares. That is not always the version of the client's generated code (the
+"gencode"), which is what protobuf checks at runtime. From `8.10.0-rc3` on, the 8.10 client
+declares 4.36.2 while its generated classes check for 4.34.2. The pin follows the declared version
+of the newest client, and that is never older than the gencode. So the pin is right, and the check
+of `bin/protobuf-pin.sh` may ask for more than needed but never for too little. The decision itself
+is unchanged.*
 
 This repository is published once per Camunda 8 minor so that an application can stay on the
 cluster it has. The POM is what keeps that promise, because the POM is what puts a Camunda client
@@ -1370,6 +1393,16 @@ Three things go away with this:
   now the version every line reads anyway.
 
 The rest of decision 32 stays: this repository names no Camunda client version.
+
+**Addendum:** the adapter versions above were the snapshots of their time. A line does not always
+read a snapshot of the adapter. When `main` was raised after the release 1.0.0, the three
+`camunda8-adapter.version.line-*` properties were set to the released adapter of each line,
+`2.0.1-<line>`, and no line read an adapter snapshot after that. What a line reads is whatever its
+property names: a release, or the snapshot `<adapter-version>-<line>-SNAPSHOT` while `main` needs a
+change of the adapter which is not released yet. The step `raise` of `release.yaml` turns such a
+snapshot into the released version once that version is released, and the pull request which raises
+`main` after a release keeps that version. Each line still reads the adapter of its own line, and
+what this repository publishes is still one snapshot per line.
 
 ## 36. The cockpit learns of a suspension by asking the cluster, once an hour by default - how the interval is written changed by decision 41
 

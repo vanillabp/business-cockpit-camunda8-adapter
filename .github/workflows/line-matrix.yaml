@@ -70,6 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       lines: "${{ steps.list.outputs.lines }}"
+      # the version in front of the line, which every line builds its snapshot under
+      version: "${{ steps.list.outputs.version }}"
       # Which line is the preview line, and it has to be known BEFORE the matrix starts:
       # the job below is allowed to break for that line alone, and GitHub reads
       # 'continue-on-error' when it creates the job and not when the job ends.
@@ -101,6 +103,16 @@ jobs:
             | jq -R -s -c 'split("\n")[:-1]')
           echo "lines=${list}" >> "$GITHUB_OUTPUT"
           echo "Building lines: ${list}"
+          # The version in front of the line, read from the default revision of the POM, for
+          # example 1.0.1 out of 1.0.1-8.10-SNAPSHOT. A release raises that revision through a
+          # pull request, so the version stands in the POM alone and never has to be raised
+          # here as well.
+          version=$(sed -n 's|.*<revision>\([0-9][0-9.]*\)-[^<]*</revision>.*|\1|p' pom.xml)
+          if [ -z "${version}" ]; then
+            echo "pom.xml names no <revision> of the form 1.0.1-8.10-SNAPSHOT." >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
           # Asked here and nowhere else, so no two jobs can answer it differently: the
           # matrix below reads this to know which line may break, and the job 'ga-lines'
           # reads it to know which lines a caller waits for.
@@ -116,6 +128,9 @@ jobs:
   line:
     needs: discover
     runs-on: ubuntu-latest
+    env:
+      # the version every Maven call of this line builds under, '<version>-<line>-SNAPSHOT'
+      REVISION: "${{ needs.discover.outputs.version }}-${{ matrix.line }}-SNAPSHOT"
     # The preview line may break without colouring the run, and no other line may. A failed
     # job of a called workflow fails the job of the caller, and a failed job makes the whole
     # run red, so a broken preview line made every pull request red while its gate was
@@ -169,6 +184,15 @@ jobs:
             maven-lines-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # Maven runs with --no-transfer-progress, so the log never says what it downloaded. A
+      # line which fetches everything from Maven Central looks the same as one which found it
+      # all in the cache, until Central starts to answer with 429. So the files in the Maven
+      # repository are counted here and again at the end of the job, and the summary of the
+      # job shows the difference.
+      - name: Count the files of the Maven repository before the build
+        run: |
+          before=$(find ~/.m2/repository -type f 2>/dev/null | wc -l)
+          echo "MAVEN_FILES_BEFORE=${before}" >> "$GITHUB_ENV"
       - name: "Build and test line ${{ matrix.line }}"
         # The long step of this workflow: the integration tests start a cluster. The
         # worst run on record took 42 minutes. That one was a failing 8.10 line whose
@@ -182,7 +206,7 @@ jobs:
         # the one the line profile names. 'install' without 'verify': install runs every
         # phase verify has, and naming both compiled each module twice for nothing.
         run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress
-          -Pline-${{ matrix.line }} -Drevision=1.0.1-${{ matrix.line }}-SNAPSHOT
+          -Pline-${{ matrix.line }} -Drevision=${REVISION}
           clean install
       # A nightly line going red otherwise leaves nothing behind, so whoever reads the
       # matrix in the morning sees which test failed and never why. The reports hold what
@@ -235,7 +259,7 @@ jobs:
           unzip -p "$(jar_of camunda8-adapter)" META-INF/vanillabp/adapter-camunda8.properties
           image="$(echo "$properties" | sed -n 's|^cluster\.image=||p')"
           mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress --quiet \
-            "-Pline-${LINE}" "-Drevision=1.0.1-${LINE}-SNAPSHOT" \
+            "-Pline-${LINE}" "-Drevision=${REVISION}" \
             -pl core dependency:list \
             -DincludeGroupIds=io.camunda -DincludeArtifactIds=camunda-client-java \
             -DoutputFile=target/camunda-client.txt
@@ -257,7 +281,10 @@ jobs:
         # generated against a newer protobuf than the pin makes the adapter refuse to boot,
         # and before this step that showed up as a red night with an
         # ExceptionInInitializerError and no word about the pin. So the line reads what its
-        # build resolves and names both versions and the property to raise. It runs on every
+        # build resolves and names both versions and the property to raise. It compares the
+        # version the client's POM declares, because no POM names the generated code. That
+        # version is never older than the generated code, so the check may ask for more than
+        # needed and never for too little. It runs on every
         # line rather than the newest alone, because the one pin serves them all. See
         # decision 12 in the repository's DECISIONS.md.
         #
@@ -270,11 +297,27 @@ jobs:
           set -euo pipefail
           # '-Dverbose' prints the version each path asked for, which the plain tree drops
           mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress --quiet \
-            "-Pline-${LINE}" "-Drevision=1.0.1-${LINE}-SNAPSHOT" \
+            "-Pline-${LINE}" "-Drevision=${REVISION}" \
             -pl core dependency:tree -Dverbose \
             -Dincludes=com.google.protobuf:protobuf-java \
             -DoutputFile=target/protobuf-tree.txt
           bin/protobuf-pin.sh "${LINE}" core/target/protobuf-tree.txt
+      # After every step which runs Maven, because the checks above fetch plugins as well.
+      - name: What this line downloaded into the Maven repository
+        if: always()
+        env:
+          LINE: "${{ matrix.line }}"
+        run: |
+          after=$(find ~/.m2/repository -type f 2>/dev/null | wc -l)
+          before="${MAVEN_FILES_BEFORE:-0}"
+          {
+            echo "### Maven repository of line ${LINE}"
+            echo
+            echo "| from the cache | at the end | added by this job |"
+            echo "| ---: | ---: | ---: |"
+            echo "| ${before} | ${after} | $((after - before)) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Line ${LINE} started with ${before} files in the Maven repository and ended with ${after}."
       # What this line did, written down for the job 'ga-lines' below. A matrix cannot hand
       # one result per line to another job: every job of it writes the same output and the
       # last one to finish overwrites the rest. So each line leaves a file named after

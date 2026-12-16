@@ -275,10 +275,18 @@ out. No line leaves a test out today, and the property stays empty everywhere un
 A release carries its line, for example `1.0.0-8.8`, `1.0.0-8.9` and `1.0.0-8.10`. Snapshots carry
 the line as well: `<version>-8.8-SNAPSHOT`, `<version>-8.9-SNAPSHOT` and `<version>-8.10-SNAPSHOT`.
 `<version>` is the number the default `revision` in `pom.xml` starts with, so the snapshot of `main`
-always carries the version of the pom. A project can try the line it will use before that line is
-released. A build without a profile produces the current GA line, `<version>-8.10-SNAPSHOT`. Line
-`<line>` reads the snapshot `2.0.1-<line>-SNAPSHOT` of the Camunda 8 adapter, which publishes one snapshot per
-line too.
+always carries the version of the pom. The workflows which build a line read `<version>` from there
+too. After a release, `release.yaml` opens a pull request from the branch `release/<version>` which
+raises the number to the next patch and keeps the released versions of VanillaBP which the release
+was built with. A release of the same version which runs again replaces that branch and reuses the
+pull request. A project can try the line it will use before that line is released. A build without a
+profile produces the current GA line, `<version>-8.10-SNAPSHOT`. Line `<line>` reads the Camunda 8
+adapter of the same line, at the version which the property `camunda8-adapter.version.line-<line>`
+in `pom.xml` names. The adapter publishes its releases and its snapshots per line too, so that is a
+release `<adapter-version>-<line>` or a snapshot `<adapter-version>-<line>-SNAPSHOT`. The property
+names a snapshot while `main` needs a change of the adapter which is not released yet. The step
+'raise' of `release.yaml` turns that snapshot into the released version once that version is
+released, and the pull request after the release keeps it.
 
 ### How the lines are built
 
@@ -292,9 +300,9 @@ mvn -Pline-8.8 -Drevision=1.0.0-8.8 clean install        # release 1.0.0 of the 
 mvn -Pline-8.9 -Drevision=1.0.0-8.9 clean install
 ```
 
-Every line reads the Camunda 8 adapter of its own line, `2.0.1-<line>-SNAPSHOT`, see
-[decision 35](./DECISIONS.md). A line built against the adapter of another line stops in `core`,
-because it would run that line's client.
+Every line reads the Camunda 8 adapter of its own line, at the version which
+`camunda8-adapter.version.line-<line>` names, see [decision 35](./DECISIONS.md). A line built
+against the adapter of another line stops in `core`, because it would run that line's client.
 [`AGENTS.md`](./AGENTS.md) shows how to build against an adapter you changed yourself.
 
 Switching a line always needs `clean`, and the CI does it that way. Classes compiled against one
@@ -414,10 +422,11 @@ right while every story had a pull request of its own. Stories arrive as a wave 
 now, so the matrix runs once per wave. A line which breaks is read by whoever wrote the change, not
 by whoever opens the repository the next morning.
 
-A line of this repository needs the adapter of the same line underneath it. The VanillaBP Camunda
-8 adapter publishes a snapshot per line, and the three `camunda8-adapter.version.line-*` properties
-point at those. So the matrix resolves the adapter of each line from the registry. It used to check
-the adapter out and compile it once per line, while the adapter published the GA line alone.
+A line of this repository needs the adapter of the same line underneath it. The VanillaBP Camunda 8
+adapter publishes its releases and its snapshots per line, and each of the three
+`camunda8-adapter.version.line-*` properties points at one of them, a release or a snapshot. So the
+matrix resolves the adapter of each line from the registry. It used to check the adapter out and
+compile it once per line, while the adapter published the GA line alone.
 
 The cluster a line meets is the adapter's word rather than ours. Its `test-support` artifact carries
 the image and the secondary storage of its line, and the tests here start what that artifact names.
@@ -556,6 +565,9 @@ commit.
 It deploys no snapshot, so it can run beside a publish.
 `release-lines-issue.yaml` runs after each nightly run of
 the matrix and opens or updates the GitHub issue of a line which broke.
+`main-build-issue.yaml` does the same for `publish-snapshots.yaml`, the build of `main` after a
+push, with the label `main-build`. A red push and a red night within 24 hours share one issue, and
+each text says which of the two wrote it.
 `client-api-changes.yaml` runs every morning and opens or updates the pull request which asks
 whether a new Camunda client needs a change here, see [Release lines](#release-lines).
 

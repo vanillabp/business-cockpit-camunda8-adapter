@@ -4,9 +4,17 @@ name: Release lines issue
 # line gets a GitHub issue, which stays until somebody has dealt with it. See decision 9 in
 # the repository's DECISIONS.md.
 #
-# One issue per line, never a second one for the same break: a line which is still red
-# tomorrow night gets a comment on the issue it already has. The label 'release-lines' and
-# a title which only names the line are what makes that issue findable again.
+# One issue per break, never a second one: a line which is still red tomorrow night gets
+# a comment on the issue it already has. The label 'release-lines' and a title which only
+# names the line are what makes the issue of a line findable again. That issue is not
+# always one of its own, see the next paragraph.
+#
+# A red push to main gets an issue as well, from main-build-issue.yaml. A red night and a red
+# push on the same day are one break, so they share one issue: when no issue of the line is
+# open, a red line comments on the issue of a push whose newest red report is less than 24
+# hours old, and says there when it is green again if its red report is the newest text.
+# main-build-issue.yaml says why 24 hours and not the date. Every text says which trigger
+# wrote it, the night or a push, because that tells the reader what to do.
 #
 # This is a workflow of its own rather than a step of the matrix, for two reasons. Writing
 # an issue needs 'issues: write', and the matrix is also called by the pull-request checks,
@@ -131,6 +139,38 @@ jobs:
               | sed -n 's/.*release-lines-state: \([a-z]*\).*/\1/p' | tail -1
           }
 
+          # The newest text of an issue, whole.
+          last_text() {
+            gh issue view "$1" --json body,comments \
+              | jq -r '[.body] + [.comments[].body] | last'
+          }
+
+          # The open issues of a red build of main after a push, which main-build-issue.yaml
+          # opens, lowest first.
+          push_issues() {
+            gh issue list --state open --label main-build --limit 100 --json number \
+              | jq -r '.[].number' | sort -n
+          }
+
+          # The issue of a red push of the same day: the lowest one whose newest red report
+          # is less than 24 hours old. A red line goes there rather than into an issue of its
+          # own, because a merge in the evening and the night after it are one break on two
+          # dates. main-build-issue.yaml says more, and follows the same rule.
+          same_day_push_issue() {
+            local since newest_red
+            since=$(date -u -d '-24 hours' +%FT%TZ)
+            for n in $(push_issues); do
+              newest_red=$(gh issue view "$n" --json body,createdAt,comments \
+                | jq -r '[{body, createdAt}] + [.comments[] | {body, createdAt}]
+                         | map(select(.body | test("(release-lines|main-build)-state: red")))
+                         | last | .createdAt // empty')
+              if [ -n "$newest_red" ] && [[ "$newest_red" > "$since" ]]; then
+                echo "$n"
+                return
+              fi
+            done
+          }
+
           while IFS=$'\t' read -r subject state job_id job_url; do
             [ -n "$subject" ] || continue
             title="Release lines: $subject is red"
@@ -143,6 +183,7 @@ jobs:
                 echo "${subject^} broke in the nightly matrix."
                 echo
                 echo "- run: $RUN_URL"
+                echo "- trigger: the line matrix on main, not a push to main"
                 echo "- commit: $SERVER_URL/$GH_REPO/commit/$HEAD_SHA"
                 if [ -n "$job_url" ]; then
                   echo "- job: $job_url"
@@ -173,7 +214,12 @@ jobs:
                 fi
                 echo
                 echo "<!-- release-lines-state: red -->"
+                echo "<!-- release-lines-subject: $subject -->"
               } > "$work/body.md"
+              # No open issue of this line: a red push of the same day may have one.
+              if [ -z "$number" ]; then
+                number=$(same_day_push_issue)
+              fi
               if [ -n "$number" ]; then
                 gh issue comment "$number" --body-file "$work/body.md"
               else
@@ -184,17 +230,31 @@ jobs:
             fi
 
             # Green. Only worth saying where an issue is open and the last thing it was
-            # told was red, otherwise every quiet night would add a comment.
-            if [ -z "$number" ]; then
-              continue
+            # told was red, otherwise every quiet night would add a comment. That can be the
+            # issue of a red push as well, which a red night of the same day went into. There
+            # the last text has to be about this subject, so that a green line does not look
+            # as if it had fixed what another line reported.
+            if [ -n "$number" ] && [ "$(last_state "$number")" != "red" ]; then
+              number=""
             fi
-            if [ "$(last_state "$number")" != "red" ]; then
+            if [ -z "$number" ]; then
+              for n in $(push_issues); do
+                last=$(last_text "$n")
+                if grep -qF 'release-lines-state: red' <<< "$last" \
+                  && grep -qF "release-lines-subject: $subject -->" <<< "$last"; then
+                  number=$n
+                  break
+                fi
+              done
+            fi
+            if [ -z "$number" ]; then
               continue
             fi
             {
               echo "${subject^} was green again in the nightly matrix."
               echo
               echo "- run: $RUN_URL"
+              echo "- trigger: the line matrix on main, not a push to main"
               echo "- commit: $SERVER_URL/$GH_REPO/commit/$HEAD_SHA"
               echo
               echo "This issue is not closed by that, on purpose. A line can be green in"
@@ -206,6 +266,7 @@ jobs:
               echo "closes this."
               echo
               echo "<!-- release-lines-state: green -->"
+              echo "<!-- release-lines-subject: $subject -->"
             } > "$work/body.md"
             gh issue comment "$number" --body-file "$work/body.md"
           done < "$work/subjects.tsv"

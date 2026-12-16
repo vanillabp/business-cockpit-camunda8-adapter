@@ -241,6 +241,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # the pull request with the next snapshot, see the last steps
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -255,8 +257,8 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
           # The lines were built with the released versions of VanillaBP, so the tag points at
-          # a commit which has them. That commit is on no branch, and the branch the release was
-          # started on keeps its SNAPSHOTs.
+          # a commit which has them. The pull request of the last steps brings that commit onto
+          # the branch the release was started on.
           if [ -s "$RUNNER_TEMP/release-versions/raised.patch" ]; then
             git apply "$RUNNER_TEMP/release-versions/raised.patch"
             { echo "Prepare release v$VERSION"; echo; cat "$RUNNER_TEMP/release-versions/raised-versions.txt"; } \
@@ -280,3 +282,45 @@ jobs:
           name: "v${{ github.event.inputs.release_version }}"
           generate_release_notes: true
           draft: true
+      # After a release the branch it was started on moves to the next patch, through a pull
+      # request, the same way as in the Camunda 8 adapter. Without it main keeps the version
+      # which is on Maven Central now, and the publish of main goes on deploying snapshots of
+      # it. A hotfix branch moves on the same way, because the pull request goes to the branch
+      # the release was started on.
+      #
+      # The branch starts at the tagged commit, so it takes the released versions of
+      # VanillaBP with it, and main builds against what was released. Only the version in
+      # front of the line changes: the revision keeps the line of the build without a profile.
+      # The workflows which build a line read that version from the revision, so nothing else
+      # has to be raised.
+      - name: Set the next snapshot
+        run: |
+          IFS='.' read -r major minor patch <<< "$VERSION"
+          next="${major}.${minor}.$((patch + 1))"
+          sed -i "s|<revision>[0-9][0-9.]*-\([^<]*\)</revision>|<revision>${next}-\1</revision>|" pom.xml
+          if git diff --quiet pom.xml; then
+            echo "::error::pom.xml names no <revision> of the form 1.0.1-8.10-SNAPSHOT."
+            exit 1
+          fi
+          git commit -a -m "Set next version ${next}"
+          # A release of the same version which runs again replaces the branch with its own
+          # build, the same way as it moves the tag.
+          if git ls-remote --exit-code --heads origin "release/$VERSION" > /dev/null; then
+            echo "::warning::Branch release/$VERSION exists already. This release replaces it with this build."
+            git push --force origin "HEAD:release/$VERSION"
+          else
+            git push origin "HEAD:release/$VERSION"
+          fi
+      - name: Open the pull request with the next snapshot
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          if [ -n "$(gh pr list --head "release/$VERSION" --base "$GITHUB_REF_NAME" --state open --json number --jq '.[].number')" ]; then
+            echo "::warning::The pull request of release/$VERSION is open already. This release reuses it."
+            exit 0
+          fi
+          gh pr create \
+            --title "Merge release/$VERSION into $GITHUB_REF_NAME" \
+            --body "Raises $GITHUB_REF_NAME to the next snapshot after release $VERSION, and to the released versions of VanillaBP which the release was built with." \
+            --base "$GITHUB_REF_NAME" \
+            --head "release/$VERSION"
