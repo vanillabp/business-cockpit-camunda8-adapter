@@ -303,6 +303,20 @@ workflow in about one run out of four, so three nights out of four it was green.
 would also mean the next red night opens a second one, and one break would end up spread over
 several. The person who merged the fix is the one who closes it.
 
+**Addendum:** a red line no longer always gets an issue of its own. `main-build-issue.yaml` now
+opens an issue with the label `main-build` when the build of `main` after a push is red. A red push
+and a red night within 24 hours are one break, so they share one issue, and whichever comes first
+opens it. When no issue of the line is open, `release-lines-issue.yaml` writes the red report of the
+line as a comment on the issue of a push whose newest red report is less than 24 hours old. A green
+report of the line goes there too when the last text of that issue is a red report of the same line.
+Every text says whether the night or a push wrote it. A line which has an open issue of its own
+still comments there, and nothing in this repository closes an issue when a line is green again. An
+issue which a push opened says that `vanillabp/ops` closes it once the newest run it links to is
+green. One more sentence above is out of date: the night no longer tests snapshots of the Camunda 8
+adapter. Since `main` was raised after the release 1.0.0, every line builds against the released
+adapter of its line, `2.0.1-<line>`. The platform and the cockpit's `extensions-commons` come at the
+versions `pom.xml` names, snapshots at the moment. How a release asks is decision 44.
+
 ## 10. The client pin of a line is the adapter's pin, raised by hand - superseded by decision 32, which takes the client from the adapter and keeps no pin here
 
 *Superseded on 2026-10-14 by decision 32.* This repository names no client version any more. The
