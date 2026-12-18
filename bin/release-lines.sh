@@ -4,8 +4,8 @@
 # preview line. A preview line is built against a pre-release of the next Camunda minor. It gets
 # its snapshot like every other line, and nothing more, so a release never puts a line built on an
 # alpha of Camunda on Maven Central. The line goes into a release once Camunda releases that minor
-# and its profile no longer sets camunda8.line.preview. See
-# DECISIONS.pending/preview-line-never-released.md.
+# and its profile no longer sets camunda8.line.preview. See decision 45 in the repository's
+# DECISIONS.md.
 #
 # Which line is the preview line is asked of bin/line-preview.sh of the Camunda 8 adapter and of
 # nothing else. The release and the line matrix both call this script, so they cannot answer the

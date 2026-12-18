@@ -209,8 +209,7 @@ thing it means there:
 
 The preview row is snapshot only. A preview line is never released, also not in a release train.
 It only gets its snapshot, `<version>-<line>-SNAPSHOT` like every line, until Camunda releases
-that minor and the line becomes a GA line. See
-[`DECISIONS.pending/preview-line-never-released.md`](./DECISIONS.pending/preview-line-never-released.md).
+that minor and the line becomes a GA line. See [decision 45](./DECISIONS.md).
 
 There is no preview line at the moment, so the preview row names the next one. 8.10 was the
 preview line until Camunda released `8.10.0` on 2026-09-29, and the next preview line is the one
@@ -455,8 +454,7 @@ itself, so start the matrix there first, with `gh workflow run line-matrix.yaml 
 publishes nothing. Every line is a GA line today, so a release waits for all of them. A preview line
 is never released, so a red one does not stop a release of the GA lines: start the matrix again
 with `-f preview-line-counts=false`. `bin/release-lines.sh` says which lines a release publishes,
-and no input of the release puts a preview line back. See [decision 44](./DECISIONS.md) and
-[`DECISIONS.pending/preview-line-never-released.md`](./DECISIONS.pending/preview-line-never-released.md).
+and no input of the release puts a preview line back. See decisions [44 and 45](./DECISIONS.md).
 And a line which breaks in the night opens a GitHub issue.
 `release-lines-issue.yaml` writes it with the label `release-lines`, and it names the line, the
 commit and what the log said. A line which is still red the next night gets a comment on that issue

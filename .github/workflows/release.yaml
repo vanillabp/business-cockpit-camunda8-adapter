@@ -52,7 +52,7 @@ jobs:
   # A red preview line makes a run of the night red. Such a line is never released, so it may not
   # hold up a release of the GA lines either. Somebody then starts the matrix again with
   # 'preview-line-counts' turned off. There is no preview line today. See decision 14 in the
-  # repository's DECISIONS.md and DECISIONS.pending/preview-line-never-released.md.
+  # repository's DECISIONS.md and decision 45 there.
   commit-is-green:
     runs-on: ubuntu-latest
     permissions:
@@ -91,7 +91,7 @@ jobs:
   # like every line. bin/release-lines.sh leaves it out and says so in the log, and the line
   # matrix asks the same script which line is the preview line, so the two cannot disagree.
   # No input puts the line back, and the train does not change the list. Every job after this
-  # one reads the list from here. See DECISIONS.pending/preview-line-never-released.md.
+  # one reads the list from here. See decision 45 in the repository's DECISIONS.md.
   discover:
     needs: commit-is-green
     runs-on: ubuntu-latest

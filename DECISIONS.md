@@ -262,7 +262,7 @@ A user of this adapter sees two things change. A report carries what the case sa
 happened, not what it said when the report went out. That is the whole point. And a report which cannot be built never goes out at all, where it used to go out
 late.
 
-## 9. An old line holds up a release, not a pull request - which lines a release waits for narrowed by decision 14, which lines a pull request builds replaced by decision 15, how a release asks replaced by decision 44
+## 9. An old line holds up a release, not a pull request - which lines a release waits for narrowed by decision 14, which lines a pull request builds replaced by decision 15, how a release asks replaced by decision 44, which lines a release publishes narrowed by decision 45
 
 A pull request builds the current GA line and tests it against that line's cluster. Every other
 line waits for the nightly matrix. Only a pull request which moves a pin runs the matrix itself,
@@ -285,8 +285,9 @@ result is about last night's SNAPSHOTs of the VanillaBP Camunda 8 adapter and of
 what "the same thing" means. There is no input which switches the gate off, because a defect published
 to Maven Central cannot be taken back.
 
-A line which is not GA yet is not asked. Line 8.10 is an alpha, it is published as a preview, and
-it is still released. Its version says alpha, and nothing claims it was proven. When this was
+A line which is not GA yet is not asked. Line 8.10 was an alpha then, it was published as a
+preview, and it was still released. Since decision 45 a preview line is never released, it only
+gets its snapshot. When this was
 written the matrix left that line out altogether, so "every line of the matrix" and "every GA
 line" were the same sentence. Decision 14 put the line back into the matrix and told the two
 apart: the matrix says which of its GA lines broke, and the release reads that rather than the
@@ -603,7 +604,7 @@ test out, and no line of this repository does. The property `camunda8.line.exclu
 empty everywhere and stays, because the next line which needs an exclusion needs it in three places
 at once.
 
-## 14. The preview line is built every night, and a red one holds up nothing - narrowed by decision 16, which holds while no line is a preview line
+## 14. The preview line is built every night, and a red one holds up nothing - narrowed by decision 16, which holds while no line is a preview line, and by decision 45, which never releases a preview line
 
 *Since story 1770 (2026-11-06) the adapter's decision log is the one in
 `vanillabp/camunda8-adapter`. The numbers cited here are the same there. See the note at the top
@@ -642,8 +643,8 @@ which Camunda rewrites under us. A defect of the alpha may cost a night, but it 
 release of the GA lines. So the matrix hands out `broken-ga-lines` beside its own result. The job
 `lines-verified` needs every line and is what the night reads. The job `ga-lines` reports which of
 the GA lines broke. The release gate reads the second, and so does the pull-request check of a
-moved pin. The preview line is still released, as it always was. Its version says alpha, and
-nothing claims it was proven. This narrows decision 9, which asked the release to wait for every
+moved pin. Since decision 45 the preview line is never released; it only gets its snapshot. This
+narrows decision 9, which asked the release to wait for every
 line of the matrix while the matrix held GA lines only.
 
 The exclusion costs coverage, and the gate had to be measured rather than guessed. Nineteen
@@ -716,7 +717,7 @@ reason `release-lines-issue.yaml` reads the steps of a line job as well as its c
 because the API reports that forced success too. Stephan decided this on 2026-10-01, after
 pull request 78 was red while its required check was green and could not be merged.
 
-## 16. Every line is GA, so every line counts - extended by decision 17, which corrects what it says about a job handed out again
+## 16. Every line is GA, so every line counts - extended by decision 17, which corrects what it says about a job handed out again, narrowed by decision 45 for the lines a release waits for
 
 No line of this repository is a preview line. Camunda released `8.10.0` on 2026-09-29, so 8.8
 and 8.9 are bugfix lines, 8.10 is the current GA line and a build without a profile is that
@@ -725,7 +726,8 @@ line. The next preview line is the one built against the first pre-release of 8.
 Nothing in the line matrix was rebuilt for this. The preview line was never named in a workflow:
 the job `discover` reads the property `camunda8.line.preview` out of the `line-*` profiles of
 `pom.xml`, and `line-8.10` stopped carrying it. So `continue-on-error` is false for every line,
-the job `ga-lines` counts 8.10 among the lines a pull request and a release wait for, and
+the job `ga-lines` counts 8.10 among the lines a pull request and a release wait for (once there
+is a preview line again, a release neither waits for it nor publishes it, see decision 45), and
 `lines-verified` gives the same answer whichever of the two outputs it reads.
 
 The input `preview-line-counts` and the output `broken-all` stay. They are what the night reads,
@@ -1793,4 +1795,55 @@ of VanillaBP, which the matrix did not test in either case.
 - `.github/workflows/release.yaml`, the job `commit-is-green`
 - `.github/workflows/line-matrix.yaml` and `.github/workflows/build.yaml`, in comments
 - `README.md`, the sections "What proves a line" and "What CI runs"
+
+## 45. A preview line is never released, only published as a snapshot - narrows decisions 9, 14 and 16
+
+Decided on 2026-12-18. This entry narrows decision 9 and decision 14. Both say that a preview line is still released,
+because its version says alpha. It also narrows decision 16 where that entry speaks of the lines a
+release waits for: once there is a preview line again, a release neither waits for it nor
+publishes it. From now on a release publishes the GA lines only.
+
+A preview line is a line whose `line-*` profile sets `camunda8.line.preview`. It is built against
+the line of the Camunda 8 adapter which pins a pre-release of the next Camunda minor. Such a line
+gets its snapshot like every other line, and nothing more. It goes into a release only when Camunda
+releases that minor and the property goes away. Until then nothing on Maven Central carries a
+pre-release of Camunda, and nobody can take such a version into production by mistake.
+
+**What a release publishes.** `bin/release-lines.sh` reads the `line-*` profiles of the POM and
+leaves out every line for which `bin/line-preview.sh` of the Camunda 8 adapter prints `true`. It
+says in the log which line it left out and why. The job `discover` of `release.yaml` uses that
+list, and so do the check of the versions on Maven Central and every build after it. So a release
+train gets no bundle of the preview line either. No input puts the line back, and the train does
+not change the list. If the script cannot tell whether a line is the preview line, the release
+stops.
+
+**One answer, not two.** The job `discover` of `line-matrix.yaml` asks the same script, and the
+preview line it hands to the matrix is the line the script left out. So the line which may break
+in the matrix and the line a release leaves out are always the same line. No workflow keeps a list
+of lines.
+
+**A red preview line does not stop the release of the GA lines.** That stays as decisions 14 and 44
+say. A run of the night is red when the preview line is, and somebody then starts the matrix again
+with `preview-line-counts` turned off. Before this rule that run let the preview line through to
+Maven Central untested. Now the preview line is not published at all, so it has nothing to prove
+there.
+
+**The snapshot of a preview line has no `alpha` in its name.** It is
+`<next version>-<line>-SNAPSHOT`, for example `1.0.1-8.11-SNAPSHOT`, like every line.
+`publish-snapshots.yaml` publishes every `line-*` profile and needs no change for it. The adapter's
+pin for that line says which pre-release of Camunda is inside. The Camunda 8 adapter follows the
+same rule for its own lines.
+
+There is no preview line today, so nothing a release does changes until the line of the first 8.11
+pre-release is added.
+
+Places which rely on this entry:
+
+- `bin/release-lines.sh`
+- `.github/workflows/release.yaml`, the head comment and the jobs `commit-is-green` and `discover`
+- `.github/workflows/line-matrix.yaml`, the job `discover`
+- `.github/workflows/build.yaml`, the job `release-lines`
+- `pom.xml`, the comment of the profile `line-8.10`
+- `README.md`, the section "Release lines", the paragraph about what holds up a release, and
+  "Version ordering, and why Renovate does not use maven versioning"
 

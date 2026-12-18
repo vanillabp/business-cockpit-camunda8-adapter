@@ -151,7 +151,7 @@ jobs:
   # the first preview line comes and a release puts it on Maven Central. So the script which
   # says what a release publishes is run here against a copy of the POM with a preview line
   # added. The list has no input, so it is the same list with a release train and without.
-  # See DECISIONS.pending/preview-line-never-released.md.
+  # See decision 45 in the repository's DECISIONS.md.
   release-lines:
     runs-on: ubuntu-latest
     steps:
