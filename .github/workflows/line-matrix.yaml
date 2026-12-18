@@ -83,7 +83,9 @@ jobs:
       # property out of a POM. No profile carries it today, so the answer is empty and
       # every line below is a line which may not break. The script is checked out rather
       # than copied: it is tested there, the adapter's own workflows use it, and a second
-      # reader of the same property would be a second opinion about it.
+      # reader of the same property would be a second opinion about it. This repository's
+      # bin/release-lines.sh asks it, and release.yaml asks the same script which lines it
+      # releases, so the matrix and the release cannot disagree about the preview line.
       - uses: actions/checkout@v7
         with:
           repository: vanillabp/camunda8-adapter
@@ -113,14 +115,13 @@ jobs:
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          # Asked here and nowhere else, so no two jobs can answer it differently: the
-          # matrix below reads this to know which line may break, and the job 'ga-lines'
-          # reads it to know which lines a caller waits for.
-          preview=""
-          for line in $(echo "${list}" | jq -r '.[]'); do
-            answer="$(camunda8-adapter/bin/line-preview.sh "$line" pom.xml)"
-            [ "${answer}" != "true" ] || preview="${line}"
-          done
+          # Asked here and nowhere else in this workflow, so no two jobs can answer it
+          # differently: the matrix below reads this to know which line may break, and the
+          # job 'ga-lines' reads it to know which lines a caller waits for. The preview line
+          # is the line the release leaves out.
+          ga_lines="$(bin/release-lines.sh camunda8-adapter/bin/line-preview.sh pom.xml)"
+          preview="$(jq -n -r --argjson all "${list}" --argjson ga "${ga_lines}" \
+            '($all - $ga) | last // ""')"
           echo "preview=${preview}" >> "$GITHUB_OUTPUT"
           echo "Preview line: ${preview:-none}"
 

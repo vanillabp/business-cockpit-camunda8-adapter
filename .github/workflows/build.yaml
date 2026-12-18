@@ -147,6 +147,48 @@ jobs:
       - name: A consumer of one line is never offered another
         run: node renovate/verify-line-gating.js
 
+  # A release never publishes a preview line, and nothing would show a mistake in that before
+  # the first preview line comes and a release puts it on Maven Central. So the script which
+  # says what a release publishes is run here against a copy of the POM with a preview line
+  # added. The list has no input, so it is the same list with a release train and without.
+  # See DECISIONS.pending/preview-line-never-released.md.
+  release-lines:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # bin/line-preview.sh of the Camunda 8 adapter, as in release.yaml
+      - uses: actions/checkout@v7
+        with:
+          repository: vanillabp/camunda8-adapter
+          ref: main
+          path: camunda8-adapter
+      - name: A release leaves the preview line out
+        run: |
+          set -euo pipefail
+          preview=camunda8-adapter/bin/line-preview.sh
+          lines="$(sed -n 's|.*<id>line-\([0-9][^<]*\)</id>.*|\1|p' pom.xml | jq -R -s -c 'split("\n")[:-1]')"
+          mkdir -p target/release-lines
+          # a line no POM will carry, so the test cannot clash with a real profile
+          sed 's|^  <profiles>$|  <profiles>\n    <profile>\n      <id>line-99.1</id>\n      <properties>\n        <camunda8.line.preview>true</camunda8.line.preview>\n      </properties>\n    </profile>|' \
+            pom.xml > target/release-lines/with-preview.xml
+          grep -q '<id>line-99.1</id>' target/release-lines/with-preview.xml
+          # Today's POM: whatever it says about its lines, the release takes every line the
+          # matrix does not treat as the preview line.
+          today="$(bin/release-lines.sh "$preview" pom.xml)"
+          echo "release of today's POM: ${today}, lines of the POM: ${lines}"
+          [ "$(jq -n --argjson all "$lines" --argjson ga "$today" '$ga - $all | length')" = 0 ]
+          # With a preview line: the same lines as before, and the preview line not among them.
+          with_preview="$(bin/release-lines.sh "$preview" target/release-lines/with-preview.xml)"
+          echo "release with a preview line: ${with_preview}"
+          [ "$with_preview" = "$today" ]
+          # Only a preview line: the script cannot name a line to release, and says so.
+          printf '<project><profiles><profile>\n<id>line-99.1</id>\n<properties><camunda8.line.preview>true</camunda8.line.preview></properties>\n</profile></profiles></project>\n' \
+            > target/release-lines/only-preview.xml
+          if bin/release-lines.sh "$preview" target/release-lines/only-preview.xml; then
+            echo "A POM with a preview line alone gave a list of lines to release." >&2
+            exit 1
+          fi
+
   # Every pull request builds every line now, so this job gates nothing any more. It stays
   # because a moved pin is worth a sentence in the run: a client patch which merges itself
   # looks like every other pull request, and this says which one it was.

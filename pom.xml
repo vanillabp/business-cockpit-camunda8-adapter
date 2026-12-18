@@ -666,7 +666,8 @@
            'camunda8.line.preview' now, and the next one to carry it is the line of the first
            8.11 pre-release. That property is read by the line matrix, which lets a preview
            line break without holding up a pull request, because a pre-release rewrites its
-           classes all the time. -->
+           classes all the time. The release reads it too: a preview line is never released and
+           gets only its snapshot, see bin/release-lines.sh. -->
       <id>line-8.10</id>
       <properties>
         <camunda8.line>8.10</camunda8.line>

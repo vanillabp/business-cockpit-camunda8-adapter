@@ -1,9 +1,9 @@
 name: Release 🚀
 # Publishes to Maven Central through the release parent's 'release' and 'central-portal'
-# profiles, once per live release line and all from the SAME commit, so a fix exists on
-# every line the moment it is committed. The version is not written into the POM: it is
-# '${revision}', supplied per line as '<version>-<line>'. See README.md, section
-# "Release lines".
+# profiles, once per live GA line and all from the SAME commit, so a fix exists on every
+# line the moment it is committed. A preview line is never released, see the job
+# 'discover'. The version is not written into the POM: it is '${revision}', supplied per
+# line as '<version>-<line>'. See README.md, section "Release lines".
 "on":
   workflow_dispatch:
     inputs:
@@ -49,9 +49,10 @@ jobs:
   # skips it. See decision 44 in the repository's DECISIONS.md.
   # Before that, the job checks the inputs.
   #
-  # A red preview line makes a run of the matrix red. Such a line may not hold up a release, so
-  # somebody then starts the matrix again without 'preview-line-counts'. There is no preview line
-  # today. See decision 14 in the repository's DECISIONS.md.
+  # A red preview line makes a run of the night red. Such a line is never released, so it may not
+  # hold up a release of the GA lines either. Somebody then starts the matrix again with
+  # 'preview-line-counts' turned off. There is no preview line today. See decision 14 in the
+  # repository's DECISIONS.md and DECISIONS.pending/preview-line-never-released.md.
   commit-is-green:
     runs-on: ubuntu-latest
     permissions:
@@ -86,9 +87,11 @@ jobs:
   # of the adapter version its profile names, and no workflow has to hand a number over. See
   # decision 32 in the repository's DECISIONS.md.
   #
-  # Every line is released, a preview line included. Only the gate above leaves such a line
-  # out, because nothing has proven it and nothing claims it is proven: its version says
-  # alpha.
+  # A preview line is never released, also not in a release train. It gets only its snapshot,
+  # like every line. bin/release-lines.sh leaves it out and says so in the log, and the line
+  # matrix asks the same script which line is the preview line, so the two cannot disagree.
+  # No input puts the line back, and the train does not change the list. Every job after this
+  # one reads the list from here. See DECISIONS.pending/preview-line-never-released.md.
   discover:
     needs: commit-is-green
     runs-on: ubuntu-latest
@@ -96,20 +99,29 @@ jobs:
       lines: "${{ steps.list.outputs.lines }}"
     steps:
       - uses: actions/checkout@v7
+      # bin/line-preview.sh of the Camunda 8 adapter reads the property 'camunda8.line.preview'
+      # out of a POM. It is checked out for the same reason as in line-matrix.yaml.
+      - uses: actions/checkout@v7
+        with:
+          repository: vanillabp/camunda8-adapter
+          ref: main
+          path: camunda8-adapter
       - id: list
         name: Collect the release lines
         run: |
-          list=$(sed -n 's|.*<id>line-\([0-9][^<]*\)</id>.*|\1|p' pom.xml \
-            | jq -R -s -c 'split("\n")[:-1]')
+          set -euo pipefail
+          list="$(bin/release-lines.sh camunda8-adapter/bin/line-preview.sh pom.xml)"
           echo "lines=${list}" >> "$GITHUB_OUTPUT"
           echo "Releasing lines: ${list}"
       # A version on Maven Central never changes. Below that line nobody can use the version
       # of any line yet, so the job 'tag' may move the tag when a release of the same version
-      # runs again.
+      # runs again. Only the lines this release publishes are asked.
       - name: Refuse a version which Maven Central has already
+        env:
+          LINES: "${{ steps.list.outputs.lines }}"
         run: |
           curl -fsSL -o "$RUNNER_TEMP/release-versions.sh" "$RELEASE_VERSIONS_SH"
-          lines=$(sed -n 's|.*<id>line-\([0-9][^<]*\)</id>.*|\1|p' pom.xml)
+          lines=$(echo "$LINES" | jq -r '.[]')
           bash "$RUNNER_TEMP/release-versions.sh" unpublished $(for line in $lines; do echo "$VERSION-$line"; done)
 
   line:
@@ -252,7 +264,7 @@ jobs:
         with:
           name: release-versions
           path: "${{ runner.temp }}/release-versions"
-      - name: Tag the commit every line was built from
+      - name: Tag the commit every GA line was built from
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
@@ -268,11 +280,11 @@ jobs:
             # Maven Central has no line of this version, checked before the build, so a
             # release of the same version which runs again may move the tag
             echo "::warning::Tag $VERSION exists already. This release moves it to this build."
-            git tag -f -a "$VERSION" -m "Release $VERSION, all lines"
+            git tag -f -a "$VERSION" -m "Release $VERSION, all GA lines"
             git push --force origin "refs/tags/$VERSION"
           else
             git tag -a "$VERSION" \
-              -m "Release $VERSION, all lines"
+              -m "Release $VERSION, all GA lines"
             git push origin "$VERSION"
           fi
       - name: Create the GitHub release

@@ -200,16 +200,22 @@ cluster with the client and writes an INFO, WARN or ERROR line. It never stops t
 decision 90 of the adapter. The extension adds no check of its own. A line here means the same
 thing it means there:
 
-|  Channel   |   Version    | Camunda 8 adapter line |   Client and cluster   |
-|------------|--------------|------------------------|------------------------|
-| bugfix     | `0.x.y-8.8`  | `-8.8`                 | the adapter's 8.8 pin  |
-| bugfix     | `0.x.y-8.9`  | `-8.9`                 | the adapter's 8.9 pin  |
-| current GA | `0.x.y-8.10` | `-8.10`                | the adapter's 8.10 pin |
+|  Channel   |        Version        | Camunda 8 adapter line |          Client and cluster           |
+|------------|-----------------------|------------------------|---------------------------------------|
+| bugfix     | `1.x.y-8.8`           | `-8.8`                 | the adapter's 8.8 pin                 |
+| bugfix     | `1.x.y-8.9`           | `-8.9`                 | the adapter's 8.9 pin                 |
+| current GA | `1.x.y-8.10`          | `-8.10`                | the adapter's 8.10 pin                |
+| preview    | `1.x.y-8.11-SNAPSHOT` | `-8.11-SNAPSHOT`       | the adapter's 8.11 pin, a pre-release |
 
-There is no preview line at the moment. 8.10 was the preview line until Camunda released
-`8.10.0` on 2026-09-29, and the next preview line is the one built against the first
-pre-release of 8.11. Two bugfix lines instead of one is the adapter's call, and its README
-says why under "How long a line lives".
+The preview row is snapshot only. A preview line is never released, also not in a release train.
+It only gets its snapshot, `<version>-<line>-SNAPSHOT` like every line, until Camunda releases
+that minor and the line becomes a GA line. See
+[`DECISIONS.pending/preview-line-never-released.md`](./DECISIONS.pending/preview-line-never-released.md).
+
+There is no preview line at the moment, so the preview row names the next one. 8.10 was the
+preview line until Camunda released `8.10.0` on 2026-09-29, and the next preview line is the one
+built against the first pre-release of 8.11. Two bugfix lines instead of one is the adapter's
+call, and its README says why under "How long a line lives".
 
 This repository names no Camunda client version. A line takes the client of the Camunda 8 adapter
 it builds against. The adapter's published POM names the client it pins for that line
@@ -274,6 +280,7 @@ out. No line leaves a test out today, and the property stays empty everywhere un
 
 A release carries its line, for example `1.0.0-8.8`, `1.0.0-8.9` and `1.0.0-8.10`. Snapshots carry
 the line as well: `<version>-8.8-SNAPSHOT`, `<version>-8.9-SNAPSHOT` and `<version>-8.10-SNAPSHOT`.
+A preview line has the snapshot alone, because a release leaves it out.
 `<version>` is the number the default `revision` in `pom.xml` starts with, so the snapshot of `main`
 always carries the version of the pom. The workflows which build a line read `<version>` from there
 too. After a release, `release.yaml` opens a pull request from the branch `release/<version>` which
@@ -441,14 +448,16 @@ on every pull request. A line may differ in what it does, never in what it offer
 read the version suffix to find out which methods exist.
 
 An old line therefore holds up a release and not a pull request, and two rules pay for that. A
-release runs only when every current line was green in the full matrix on its commit. `release.yaml`
+release runs only when every current GA line was green in the full matrix on its commit. `release.yaml`
 runs no tests. Its first job asks GitHub for a green run of `line-matrix.yaml` on that commit, and
 nothing is built without it. The commit can be on a hotfix branch. Nothing tests such a branch by
 itself, so start the matrix there first, with `gh workflow run line-matrix.yaml --ref <branch>`. It
-publishes nothing. Every line is a GA line today, so a release waits for all of them. A red preview
-line would not stop a release: start the matrix again with `-f preview-line-counts=false`, and the
-preview line is released all the same, because its version says alpha. See [decision
-44](./DECISIONS.md). And a line which breaks in the night opens a GitHub issue.
+publishes nothing. Every line is a GA line today, so a release waits for all of them. A preview line
+is never released, so a red one does not stop a release of the GA lines: start the matrix again
+with `-f preview-line-counts=false`. `bin/release-lines.sh` says which lines a release publishes,
+and no input of the release puts a preview line back. See [decision 44](./DECISIONS.md) and
+[`DECISIONS.pending/preview-line-never-released.md`](./DECISIONS.pending/preview-line-never-released.md).
+And a line which breaks in the night opens a GitHub issue.
 `release-lines-issue.yaml` writes it with the label `release-lines`, and it names the line, the
 commit and what the log said. A line which is still red the next night gets a comment on that issue
 rather than a second issue. See [decision 9](./DECISIONS.md). What the log said is Maven's summary
@@ -470,9 +479,9 @@ in your own application:
 }
 ```
 
-A pre-release of a preview line is `1.0.0-8.11-alpha1`: the qualifier comes after the line, so the
-line always sits in the same place, and Maven sorts `1.0.0-8.11-alpha1 < 1.0.0-8.11-alpha2 <
-1.0.0-8.11`.
+A preview line is never released, so it has no pre-release versions. Its snapshot is named like
+the snapshot of every other line, for example `1.0.1-8.11-SNAPSHOT`, without `alpha`. Which
+pre-release of Camunda is inside is the adapter's pin for that line.
 
 ## Building
 
