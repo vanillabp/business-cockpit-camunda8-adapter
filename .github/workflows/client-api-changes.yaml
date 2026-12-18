@@ -43,7 +43,25 @@ jobs:
       # uses it as well. The adapter's 'camunda8-line-pin' label does not exist here.
       LABEL: dependencies
     steps:
+      # A pull request which the workflow token opens comes from github-actions[bot]. GitHub
+      # counts that bot as a first-time contributor, so the build of the pull request waits
+      # for a maintainer to approve it. A token of the GitHub App vanillabp-ops avoids that,
+      # and the pull request comes from the app, not from a person. The branch is pushed with
+      # the same token, so the build of an update to the pull request does not wait either. It
+      # needs the Actions variable OPS_APP_CLIENT_ID and the secret OPS_APP_PRIVATE_KEY.
+      # Without them the workflow token is used, and then a maintainer starts the checks by
+      # hand.
+      - name: Get a token of the app vanillabp-ops
+        id: app
+        if: "${{ vars.OPS_APP_CLIENT_ID != '' }}"
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: "${{ vars.OPS_APP_CLIENT_ID }}"
+          private-key: "${{ secrets.OPS_APP_PRIVATE_KEY }}"
+      # The token of this checkout is the one 'git push' uses later.
       - uses: actions/checkout@v7
+        with:
+          token: "${{ steps.app.outputs.token || github.token }}"
       - name: The script and the release lines of the adapter repository
         # The pins are the 'camunda8.version.line-*' properties of the adapter's POM on main.
         # Every line here builds against the adapter snapshot from that main, so its pins
@@ -73,7 +91,7 @@ jobs:
       - name: Open or update the pull request
         if: steps.read.outputs.lines != '0'
         env:
-          GH_TOKEN: "${{ github.token }}"
+          GH_TOKEN: "${{ steps.app.outputs.token || github.token }}"
           READ: "${{ runner.temp }}/read"
         run: |
           set -euo pipefail
