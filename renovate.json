@@ -6,6 +6,17 @@
     "github>vanillabp/business-cockpit-camunda8-adapter//renovate/camunda8-lines.json"
   ],
   "timezone": "Europe/Vienna",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The Renovate version which the job renovate-configuration of build.yaml installs. It is fixed there, because a newest version is not always installable, and no other manager reads an npm install line in a workflow. This manager raises it, so a new version comes as a pull request of its own and the checks of renovate/ run on it. The gating check loads an internal file of Renovate, so a move inside Renovate shows up on that pull request. The shared preset merges a patch by itself, and a minor waits for a person.",
+      "managerFilePatterns": ["/^\\.github/workflows/build\\.yaml$/"],
+      "matchStrings": ["npm install [^\\n]*\\brenovate@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "renovate",
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "npm"
+    }
+  ],
   "packageRules": [
     {
       "description": "VanillaBP, the Business Cockpit and the BPMS adapters follow the framework, not Renovate: their versions are bumped when a release is cut, and while they are snapshots there is nothing to look up. Once the Camunda 8 adapter is released per line, the camunda8-adapter.version.line-* properties of the POM are what moves, and the preset extended above keeps each of them inside its own line.",
