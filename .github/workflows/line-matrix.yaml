@@ -166,6 +166,8 @@ jobs:
         with:
           java-version: 25
           distribution: temurin
+      # Maven 3.9 and not the Maven of the runner image, see the action
+      - uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
       # The Maven repository of the lines, as in the blueprints. 'cache: maven' of setup-java
       # keys on the POMs alone and has no fallback, so every change to a POM started all
       # lines with an empty repository, and each of them fetched 1,700 to 1,900 files from
@@ -185,6 +187,10 @@ jobs:
             maven-lines-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       # Maven runs with --no-transfer-progress, so the log never says what it downloaded. A
       # line which fetches everything from Maven Central looks the same as one which found it
       # all in the cache, until Central starts to answer with 429. So the files in the Maven
@@ -354,6 +360,12 @@ jobs:
         with:
           path: ~/.m2/repository
           key: ${{ steps.maven-cache.outputs.cache-primary-key }}
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
 
   # One name that never changes while the matrix grows and shrinks with the lines. The night
   # is who reads it, and there it means every line of the matrix, a preview line included.

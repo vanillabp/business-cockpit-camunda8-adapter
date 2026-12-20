@@ -63,6 +63,10 @@ jobs:
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       # 'install' and not 'install verify': install already runs every phase verify has,
       # so naming both makes Maven walk two lifecycles per module. The tests skip their
       # second run, the compiler does not, and every javac warning is reported twice. It
@@ -87,6 +91,12 @@ jobs:
             **/target/*application*.log
           retention-days: 7
           if-no-files-found: ignore
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
 
   # The ground rule of the release lines: a user must never read the version suffix of an
   # artifact to find out which methods exist. This job keeps that true, and it needs no
@@ -113,11 +123,21 @@ jobs:
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       - name: The public API is the same on every line
         # Builds the API of every line, with no cluster. The worst run on record took
         # 3.7 minutes and the median 2.5.
         timeout-minutes: 20
         run: bin/api-identity.sh
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
 
   # The Renovate configuration is not read, it is run: the validator on the repository
   # configuration and on the shareable preset, and the gating check which proves that a

@@ -99,6 +99,10 @@ jobs:
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       - name: Build and test
         # The whole lifecycle up to 'install', tests included, and nothing is published.
         # The worst publish run on record, which ran the same tests, took 6.9 minutes and
@@ -147,6 +151,12 @@ jobs:
         with:
           path: ~/.m2/repository
           key: ${{ steps.maven-cache.outputs.cache-primary-key }}
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
   # The release lines are the line-* profiles of the parent POM, read the same way as in
   # line-matrix.yaml. So a new line publishes snapshots as soon as its profile exists.
   discover:
@@ -219,6 +229,10 @@ jobs:
             maven-lines-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       - name: "Publish the snapshot of line ${{ matrix.line }}"
         # A compile and a deploy, no tests. 20 minutes is far more than that needs, and a
         # publish which hangs still ends before it blocks the next one for long.
@@ -231,6 +245,12 @@ jobs:
           MAVEN_USERNAME: "${{ secrets.MAVEN_CENTRAL_PORTAL_TOKEN_USER }}"
           MAVEN_PASSWORD: "${{ secrets.MAVEN_CENTRAL_PORTAL_TOKEN_PW }}"
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
   # A job of its own, because the deployment runs in the environment 'github-pages' and
   # the job which builds the artifact must not. It waits for 'coverage' and takes the
   # artifact that job uploaded.
