@@ -154,7 +154,16 @@ jobs:
         # a registry of its own, and a registry which stops answering must not cost the
         # runner an afternoon.
         timeout-minutes: 10
-        run: npm install --no-save --no-audit --no-fund renovate
+        # The version is fixed on purpose, so do not remove it as cleanup. Without it this
+        # step installs whatever the registry calls newest, and that is not always
+        # installable. An open version turns this check red on every branch for something
+        # nobody in this repository changed. The gating check below also loads an internal
+        # file of this package, which any release may move.
+        #
+        # Renovate raises the version itself: a custom manager in renovate.json reads this
+        # line. So a new version comes as a pull request of its own, every step of this job
+        # runs on it, and a moved internal file shows up there.
+        run: npm install --no-save --no-audit --no-fund renovate@44.131.0
       - name: Validate renovate.json
         run: npx --no-install renovate-config-validator --strict
       - name: Validate the shareable preset
