@@ -15,6 +15,27 @@ adapter is the half that runs in the workflow application: it injects execution 
 into the deployed models, serves the listener jobs the cluster hands out, asks the application for
 the business details of what it saw, and sends the result to the cockpit server.
 
+1. [Status](#status)<br>
+   What runs today and what is still a snapshot.
+2. [What is here today](#what-is-here-today)<br>
+   The published modules and what each one holds.
+3. [How it is put together](#how-it-is-put-together)<br>
+   The module layout and how the extension joins each platform.
+4. [A suspended workflow](#a-suspended-workflow)<br>
+   How the cockpit learns that a cluster suspended a process instance.
+5. [Release lines](#release-lines)<br>
+   Why there is one release per Camunda 8 minor, and which pins an application may need.
+6. [Building](#building)<br>
+   How to build and test locally.
+7. [Test coverage](#test-coverage)<br>
+   Where the coverage reports are and where the build breaks.
+8. [What CI runs](#what-ci-runs)<br>
+   The workflows and the checks of a pull request.
+9. [Noteworthy & Contributors](#noteworthy--contributors)<br>
+   Who develops VanillaBP.
+10. [License](#license)<br>
+    The license of the code.
+
 ## Status
 
 The extension is here and it runs, on Spring Boot and on Quarkus, against a real cluster. It builds
@@ -555,7 +576,9 @@ never takes the waiting run of another one out. Three checks beside it are about
 Renovate files and runs the gating check, and `line-pins-verified` reads which GA lines of the
 matrix built. `pin-change` writes into the log whether a pull request moves a pin. It decides
 nothing, and it is there because a client patch which merges itself looks like every other pull
-request.
+request. `readme-toc-check` runs the shared check of
+[maven-release-parent](https://github.com/vanillabp/maven-release-parent). It fails a README with
+four or more `##` sections and no table of contents at its top. It does not check the anchors.
 `dependency-review.yaml` compares the dependencies of a pull request with those of `main`. It fails
 when the pull request brings in a dependency with a known vulnerability of severity high or
 critical.
