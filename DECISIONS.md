@@ -245,7 +245,7 @@ names the aggregate's id instead. The reference already carries it, so nothing i
 This replaces the preference which the second half of decision 7 gave to what the cluster holds.
 Decision 7 was written before the rule. It also removes the one place where the two ways of building a report
 could have said different things: a report from a listener job and a report read for
-`aggregateChanged` now name the same id. `Camunda8BusinessIds` had nothing left to answer and is
+`aggregateChanged` now name the same id. Camunda8BusinessIds had nothing left to answer and is
 gone from all three per-line source sets.
 
 A business key can also come from somewhere else and NOT say what the aggregate's `@Id` attribute
