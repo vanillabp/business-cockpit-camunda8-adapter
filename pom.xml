@@ -56,8 +56,7 @@
          here, and it is the Lombok of the Spring Boot BOM (1.18.48 in Spring Boot 4.2.1). It
          can go once both BOMs manage Lombok: then each platform module takes the processor
          version from its own BOM, and 'core' pins the older of the two like its other shared
-         versions. Quarkus 3 manages no Lombok, so this stays until Quarkus 4, and after that
-         only goes if Quarkus 4 takes Lombok on. See decision 42 in the repository's
+         versions. Quarkus 4.0.2.1 manages no Lombok. See decision 42 in the repository's
          DECISIONS.md. -->
     <lombok.version>1.18.48</lombok.version>
     <adapter-platform.version>2.0.2-SNAPSHOT</adapter-platform.version>
@@ -146,7 +145,7 @@
            does not hand the number on either: its published POM names no protobuf. So a BOM which
            manages an older protobuf than the client needs would win without this entry. Today the
            Spring Boot BOM 4.2.1 manages the same 4.36.2 the newest client asks for, and the Quarkus
-           BOM 3.40.2 manages the older 4.35.0. 'core' imports no BOM at all. The entry stands here
+           BOM 4.0.2.1 manages the older 4.35.1. 'core' imports no BOM at all. The entry stands here
            in the root, so every module and every line gets it: a managed version a module inherits
            beats the BOM its platform parent imports. Remove it when every platform BOM a module of
            this build reads manages at least the protobuf the newest client declares.
