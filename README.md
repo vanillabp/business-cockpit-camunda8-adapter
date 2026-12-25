@@ -390,13 +390,14 @@ be enough.
 Protobuf refuses a runtime older than the generated code linked against it, and the Camunda
 client brings generated code. A newer runtime is fine. These are the numbers involved, read on
 2026-11-13 from the clients of each line and from the two platform BOMs this repository builds
-against. The Spring Boot column was read again on 2026-12-22, for Spring Boot 4.2.1:
+against. The two platform columns were read again, for Spring Boot 4.2.1 on
+2026-12-22 and for Quarkus 4.0.2.1 on 2026-12-25:
 
-| Line | Client pin | Its gencode | Its POM names | Spring Boot 4.2.1 manages | Quarkus 3.40.1.1 manages |
-|------|------------|-------------|---------------|---------------------------|--------------------------|
-| 8.8  | `8.8.46`   | `4.31.1`    | `4.31.1`      | `4.36.2`                  | `4.35.0`                 |
-| 8.9  | `8.9.28`   | `4.33.6`    | `4.33.6`      | `4.36.2`                  | `4.35.0`                 |
-| 8.10 | `8.10.9`   | `4.34.2`    | `4.36.2`      | `4.36.2`                  | `4.35.0`                 |
+| Line | Client pin | Its gencode | Its POM names | Spring Boot 4.2.1 manages | Quarkus 4.0.2.1 manages |
+|------|------------|-------------|---------------|---------------------------|-------------------------|
+| 8.8  | `8.8.46`   | `4.31.1`    | `4.31.1`      | `4.36.2`                  | `4.35.1`                |
+| 8.9  | `8.9.28`   | `4.33.6`    | `4.33.6`      | `4.36.2`                  | `4.35.1`                |
+| 8.10 | `8.10.9`   | `4.34.2`    | `4.36.2`      | `4.36.2`                  | `4.35.1`                |
 
 The gencode and the version a client's POM names are not always the same. From `8.10.0-rc3` on
 the 8.10 client names 4.36.2, while its generated classes check for 4.34.2. Before that, up to
