@@ -232,10 +232,10 @@ The preview row is snapshot only. A preview line is never released, also not in 
 It only gets its snapshot, `<version>-<line>-SNAPSHOT` like every line, until Camunda releases
 that minor and the line becomes a GA line. See [decision 45](./DECISIONS.md).
 
-There is no preview line at the moment, so the preview row names the next one. 8.10 was the
-preview line until Camunda released `8.10.0` on 2026-09-29, and the next preview line is the one
-built against the first pre-release of 8.11. Two bugfix lines instead of one is the adapter's
-call, and its README says why under "How long a line lives".
+8.11 is the preview line. The nightly matrix builds and tests it, and the checks of a pull request
+leave it out. A bug of an alpha cluster belongs into an issue and not in front of a pull request.
+8.10 was the preview line until Camunda released `8.10.0` on 2026-09-29. Two bugfix lines instead
+of one is the adapter's call, and its README says why under "How long a line lives".
 
 This repository names no Camunda client version. A line takes the client of the Camunda 8 adapter
 it builds against. The adapter's published POM names the client it pins for that line
@@ -473,9 +473,8 @@ release runs only when every current GA line was green in the full matrix on its
 runs no tests. Its first job asks GitHub for a green run of `line-matrix.yaml` on that commit, and
 nothing is built without it. The commit can be on a hotfix branch. Nothing tests such a branch by
 itself, so start the matrix there first, with `gh workflow run line-matrix.yaml --ref <branch>`. It
-publishes nothing. Every line is a GA line today, so a release waits for all of them. A preview line
-is never released, so a red one does not stop a release of the GA lines: start the matrix again
-with `-f preview-line-counts=false`. `bin/release-lines.sh` says which lines a release publishes,
+publishes nothing. A release waits for every GA line. The preview line is never released, so a red
+one leaves the run green and gets an issue. `bin/release-lines.sh` says which lines a release publishes,
 and no input of the release puts a preview line back. See decisions [44 and 45](./DECISIONS.md).
 And a line which breaks in the night opens a GitHub issue.
 `release-lines-issue.yaml` writes it with the label `release-lines`, and it names the line, the

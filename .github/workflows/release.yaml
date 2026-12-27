@@ -49,10 +49,8 @@ jobs:
   # skips it. See decision 44 in the repository's DECISIONS.md.
   # Before that, the job checks the inputs.
   #
-  # A red preview line makes a run of the night red. Such a line is never released, so it may not
-  # hold up a release of the GA lines either. Somebody then starts the matrix again with
-  # 'preview-line-counts' turned off. There is no preview line today. See decision 14 in the
-  # repository's DECISIONS.md and decision 45 there.
+  # A red preview line does not make that run red. Such a line is never released, so it holds up
+  # no release of the GA lines either. See decision 45 in the repository's DECISIONS.md.
   commit-is-green:
     runs-on: ubuntu-latest
     permissions:
@@ -204,6 +202,10 @@ jobs:
       # to name its released version.
       - name: No SNAPSHOT is left
         run: bash "$RUNNER_TEMP/release-versions.sh" no-snapshots
+      # The opposite mistake: a release of another VanillaBP repository which main names although
+      # that repository has changed since. An error in a release train, a list in a single release
+      - name: No older release of a repository whose main has changed
+        run: bash "$RUNNER_TEMP/release-versions.sh" stale-releases "$TRAIN"
       - name: Keep the released versions for the tag
         uses: actions/upload-artifact@v7
         with:

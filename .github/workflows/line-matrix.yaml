@@ -8,32 +8,9 @@ name: Release lines
   # green run of this workflow on its commit, so on a hotfix branch somebody starts it before
   # the release. See decision 44 in the repository's DECISIONS.md.
   workflow_dispatch:
-    inputs:
-      preview-line-counts:
-        description: Whether a red preview line makes this run red. Turn it off to get a run a
-          release accepts although the preview line is broken. No line is a preview line today.
-        type: boolean
-        required: false
-        default: true
-  # The pull-request checks run the matrix on every pull request. They read the output below,
-  # which leaves the preview line out, and they call without the input below, so the job
-  # 'lines-verified' asks the GA lines alone for them. Every line is a GA line
-  # since 8.10 went GA on 2026-09-29, so both answers are the same answer today and the
-  # difference waits for the first 8.11 pre-release. A red preview line leaves their run
-  # green too, and that is the 'continue-on-error' of the matrix job rather than anything a
-  # caller does. See decision 14 in the repository's DECISIONS.md.
+  # The pull-request checks run the matrix on every pull request, without the preview line, see
+  # the job 'discover'. They read the output below.
   workflow_call:
-    inputs:
-      preview-line-counts:
-        description: Whether a red preview line makes the job 'lines-verified' red, and
-          with it the run of the caller. Off by default, because a defect of the
-          pre-release a preview line is built against may cost a night and may not cost
-          a pull request. No line is a preview line today, so this input
-          changes nothing until the first 8.11 pre-release. See decision 14 in the
-          repository's DECISIONS.md.
-        type: boolean
-        required: false
-        default: false
     outputs:
       broken-ga-lines:
         description: The GA lines which did not build, separated by blanks, or 'none'.
@@ -80,8 +57,7 @@ jobs:
       - uses: actions/checkout@v7
       # Which line is the preview line is the 'camunda8.line.preview' property of its
       # profile, and bin/line-preview.sh of the Camunda 8 adapter is what reads that
-      # property out of a POM. No profile carries it today, so the answer is empty and
-      # every line below is a line which may not break. The script is checked out rather
+      # property out of a POM. The script is checked out rather
       # than copied: it is tested there, the adapter's own workflows use it, and a second
       # reader of the same property would be a second opinion about it. This repository's
       # bin/release-lines.sh asks it, and release.yaml asks the same script which lines it
@@ -93,7 +69,14 @@ jobs:
           path: camunda8-adapter
       - id: list
         name: Collect the release lines
-        # Every line the POM defines is built, a preview line included. What one cluster
+        # A called workflow carries the name of its caller. So 'Release lines' means that this
+        # workflow runs on its own, at night or started by hand. Only then it builds the
+        # preview line. The checks of a pull request get the GA lines: a defect of an alpha
+        # must not stand on a pull request, not even as a red job beside green checks. See
+        # DECISIONS.pending/preview-line-only-at-night.md in the repository.
+        env:
+          ON_ITS_OWN: "${{ github.workflow == 'Release lines' }}"
+        # Every GA line the POM defines is built. What one cluster
         # cannot serve is left out a level deeper, by tag, in the profile of that line. Line
         # 8.10 is down to one such tag since it went GA, and its profile says what was
         # measured about it. A whole line left out here would prove nothing at all, and the
@@ -103,8 +86,6 @@ jobs:
           set -euo pipefail
           list=$(sed -n 's|.*<id>line-\([0-9][^<]*\)</id>.*|\1|p' pom.xml \
             | jq -R -s -c 'split("\n")[:-1]')
-          echo "lines=${list}" >> "$GITHUB_OUTPUT"
-          echo "Building lines: ${list}"
           # The version in front of the line, read from the default revision of the POM, for
           # example 1.0.1 out of 1.0.1-8.10-SNAPSHOT. A release raises that revision through a
           # pull request, so the version stands in the POM alone and never has to be raised
@@ -124,6 +105,9 @@ jobs:
             '($all - $ga) | last // ""')"
           echo "preview=${preview}" >> "$GITHUB_OUTPUT"
           echo "Preview line: ${preview:-none}"
+          [ "${ON_ITS_OWN}" = "true" ] || list="${ga_lines}"
+          echo "lines=${list}" >> "$GITHUB_OUTPUT"
+          echo "Building lines: ${list}"
 
   # One build per line, against the cluster that line pins, with its own version string.
   line:
@@ -139,16 +123,9 @@ jobs:
     # result, and the run stays green. Stephan decided that on the 1st of October 2026. See
     # decision 14 in the repository's DECISIONS.md.
     #
-    # No profile carries 'camunda8.line.preview' today, so 'discover' hands out an empty
-    # answer and this reads false for every line. The expression stays, because the line of
-    # the first 8.11 pre-release needs it again and nothing else here has to change for it.
-    #
-    # The night therefore does NOT learn of a broken preview line from the job result any
-    # more. It reads 'broken-all' of the job 'ga-lines', which is built from the file each
-    # line writes about itself, and that file still says 'failure': 'continue-on-error'
+    # The file each line writes about itself still says 'failure': 'continue-on-error'
     # changes the result the job hands out, it does not change 'job.status' inside the job.
-    # So do not turn 'lines-verified' back to 'needs.line.result'. That reads 'success' now
-    # whatever the preview line did, and the night would stop seeing the break.
+    # release-lines-issue.yaml reads the steps of the job and opens the issue for it.
     continue-on-error: "${{ matrix.line == needs.discover.outputs.preview }}"
     strategy:
       fail-fast: false
@@ -231,6 +208,15 @@ jobs:
             **/target/*application*.log
           retention-days: 7
           if-no-files-found: ignore
+      # The checks of a pull request compare the GA lines only, so the night compares the
+      # preview line with the current GA line. That is the line a build without a profile
+      # produces.
+      - name: The public API of the preview line is the one of the current GA line
+        if: matrix.line == needs.discover.outputs.preview
+        run: |
+          set -euo pipefail
+          ga=$(sed -n 's|.*<camunda8\.line>\([^<]*\)</camunda8\.line>.*|\1|p' pom.xml | head -1)
+          bin/api-identity.sh "${ga}" "${{ matrix.line }}"
       - name: The cluster and the client this line was tested against
         # Both are the adapter's word. Its test-support carries the image and the secondary
         # storage of its line, and the tests here start what it names. The client arrives
@@ -367,70 +353,39 @@ jobs:
         with:
           step: report
 
-  # One name that never changes while the matrix grows and shrinks with the lines. The night
-  # is who reads it, and there it means every line of the matrix, a preview line included.
+  # One name that never changes while the matrix grows and shrinks with the lines. It asks the
+  # GA lines and never the preview line. So a night whose preview line broke is green, and a
+  # release, which asks for a green run of this workflow on its commit, does not wait for an
+  # alpha. A red preview line gets its issue from release-lines-issue.yaml all the same.
   #
-  # A caller does not read it: build.yaml requires 'line-pins-verified', which reads the GA
-  # lines alone. But a red job of
-  # a called workflow colours the whole run of its caller, so this job made every pull
-  # request red while the gate of that pull request was green. That is what the input is for.
-  # A caller leaves it at 'false' and this job then asks the GA lines only. The night asks every
-  # line, and so does a run started by hand unless somebody turns the input off, which is how a
-  # release gets past a red preview line. A defect of a pre-release may cost a night, it may not
-  # cost a pull request or a release. While no line is a preview line, which is the case
-  # since 8.10 went GA, both questions have the same answer. See decision 14 in the
-  # repository's DECISIONS.md.
-  #
-  # Both answers come from the job 'ga-lines' below, which reads the file every line wrote
-  # about itself. Neither reads a job result: the preview line runs with
-  # 'continue-on-error', so its result is a success even when it broke, and the night would
-  # see nothing. The file it wrote is what still says 'failure'.
-  #
-  # A red night is answered by release-lines-issue.yaml, which opens an issue for the line
-  # that broke. It is a workflow of its own and not a step here, and that file says why.
+  # The answer comes from the job 'ga-lines' below, which reads the file every line wrote
+  # about itself.
   lines-verified:
     if: always()
     needs: ga-lines
     runs-on: ubuntu-latest
     steps:
-      - name: Every line built
+      - name: Every GA line built
         env:
-          # A run started by hand says 'true' unless somebody turned it off, and a run of a
-          # schedule has no input, so this is empty. Empty therefore has to mean that the
-          # preview line counts, and only the word 'false' turns it off.
-          COUNT_PREVIEW: "${{ inputs.preview-line-counts }}"
-          BROKEN_ALL: "${{ needs.ga-lines.outputs.broken-all }}"
           BROKEN: "${{ needs.ga-lines.outputs.broken }}"
         run: |
           set -euo pipefail
-          if [ "${COUNT_PREVIEW}" != "false" ]; then
-            broken="${BROKEN_ALL}"
-            echo "every line counts here, and these did not build:" \
-              "${broken:-nothing was said}"
-          else
-            broken="${BROKEN}"
-            echo "GA lines only, and these did not build: ${broken:-nothing was said}"
-          fi
-          case "${broken}" in
+          case "${BROKEN}" in
             none)
-              echo "Every line this run waits for built." ;;
+              echo "Every GA line built." ;;
             "")
               echo "The job 'ga-lines' said nothing, so this run cannot tell which line" >&2
               echo "broke. Read the jobs above." >&2
               exit 1 ;;
             *)
-              echo "These lines did not build: ${broken}" >&2
+              echo "These lines did not build: ${BROKEN}" >&2
               exit 1 ;;
           esac
 
-  # The same matrix, read without the preview line, for the callers which need that answer.
-  # The pull-request checks do: a preview line is built against a pre-release which is rewritten under
-  # us, and a defect of that may cost a night, it may not cost a pull request or a release.
-  # Such a line still builds here, its job is there to read, and a red one still gets its
-  # issue in the night. There is none today, so 'broken' and 'broken-all' hold the same
-  # lines. That is decision 14 in the repository's DECISIONS.md, and 'lines-verified' above
-  # is the name the night reads. Both answers are read here, out of the files the lines
-  # wrote, and the job above reads them from this one.
+  # Which GA lines did not build, read out of the files the lines wrote. The pull-request checks
+  # and the job above read the answer. A preview line is built against a pre-release which is
+  # rewritten under us, so its break is said in the log here and never counts. See decision 14
+  # in the repository's DECISIONS.md.
   #
   # Which line is the preview line is not asked here: the job 'discover' asks it, because
   # the matrix needs that answer before it starts.
@@ -444,10 +399,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       broken: "${{ steps.read.outputs.broken }}"
-      # Every line which did not build, a preview line included. This is what the night
-      # reads, and it exists because the job result of a preview line is a success even
-      # when that line broke.
-      broken-all: "${{ steps.read.outputs.broken-all }}"
     # Nothing is read from the working tree here, so this job checks nothing out. The lines
     # arrive as artifacts, and which of them is the preview line arrives from 'discover'.
     steps:
@@ -464,7 +415,6 @@ jobs:
         run: |
           set -euo pipefail
           broken=""
-          broken_all=""
           counted=0
           for line in $(echo "${LINES:-[]}" | jq -r '.[]'); do
             counted=$((counted + 1))
@@ -476,7 +426,6 @@ jobs:
             [ "${line}" != "${PREVIEW}" ] || preview=true
             echo "line ${line}: ${result}, preview line: ${preview}"
             [ "$result" != "success" ] || continue
-            broken_all="${broken_all}${broken_all:+ }${line}"
             [ "$preview" != "true" ] || continue
             broken="${broken}${broken:+ }${line}"
           done
@@ -485,4 +434,3 @@ jobs:
             exit 1
           fi
           echo "broken=${broken:-none}" >> "$GITHUB_OUTPUT"
-          echo "broken-all=${broken_all:-none}" >> "$GITHUB_OUTPUT"

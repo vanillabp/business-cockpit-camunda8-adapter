@@ -665,12 +665,7 @@
     </profile>
     <profile>
       <!-- current GA: everything lands here, and it is what a plain build produces. It was the
-           preview line until Camunda released 8.10.0 on 2026-09-29. No profile carries
-           'camunda8.line.preview' now, and the next one to carry it is the line of the first
-           8.11 pre-release. That property is read by the line matrix, which lets a preview
-           line break without holding up a pull request, because a pre-release rewrites its
-           classes all the time. The release reads it too: a preview line is never released and
-           gets only its snapshot, see bin/release-lines.sh. -->
+           preview line until Camunda released 8.10.0 on 2026-09-29. -->
       <id>line-8.10</id>
       <properties>
         <camunda8.line>8.10</camunda8.line>
@@ -696,6 +691,26 @@
           this line alone, the cancel listener of the process and the job lease itself.
         -->
         <camunda8.line.excluded-test-tags/>
+      </properties>
+    </profile>
+    <profile>
+      <!-- preview: built against the 8.11 line of the Camunda 8 adapter, which pins a
+           pre-release of the next minor. The nightly matrix builds and tests it, the checks of
+           a pull request leave it out, and it is published as a snapshot and never released,
+           see bin/release-lines.sh. When Camunda releases 8.11.0 and the adapter releases its
+           8.11 line, the adapter version moves up to the other lines and
+           'camunda8.line.preview' goes away. -->
+      <id>line-8.11</id>
+      <properties>
+        <camunda8.line>8.11</camunda8.line>
+        <!-- a SNAPSHOT, because the adapter never releases its preview line either. It stands
+             in this profile and not beside the versions of the other lines: the release
+             leaves out a profile with 'camunda8.line.preview' and stops over a SNAPSHOT
+             anywhere else -->
+        <camunda8-adapter.version>2.0.2-8.11-SNAPSHOT</camunda8-adapter.version>
+        <!-- this line leaves no test out -->
+        <camunda8.line.excluded-test-tags/>
+        <camunda8.line.preview>true</camunda8.line.preview>
       </properties>
     </profile>
     <!-- publishes a snapshot to two places in one build. GitHub Packages is what the builds of
