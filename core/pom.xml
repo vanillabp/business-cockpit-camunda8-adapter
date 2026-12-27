@@ -59,14 +59,14 @@
         <!-- A pin for a security fix. This module does not use Netty. The Camunda client
              brings it, and without this entry the parts of Netty arrive at whatever version
              each dependency asks for. Today the gRPC library of the client asks for a Netty
-             with known vulnerabilities. The number is the one the Spring Boot BOM 4.2.1
-             manages. The Quarkus BOM 4.0.2.1 manages 4.2.20.Final, which is older. This is a
-             security fix, so the rule of the older version does not fit here. Remove the entry when the
-             Camunda client of every line asks for this Netty or a newer one itself. See
-             decision 42 in the repository's DECISIONS.md. -->
+             with known vulnerabilities. Quarkus 4.0.2.1 manages 4.2.20.Final and Spring Boot
+             4.2.1 manages 4.2.22.Final. Both have the fixes, so this is the older of the two,
+             as for every library of this module. Remove the entry when the Camunda client of
+             every line asks for this Netty or a newer one itself. See decision 42 in the
+             repository's DECISIONS.md. -->
         <groupId>io.netty</groupId>
         <artifactId>netty-bom</artifactId>
-        <version>4.2.22.Final</version>
+        <version>4.2.20.Final</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
