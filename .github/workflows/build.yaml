@@ -127,11 +127,22 @@ jobs:
       - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
         with:
           step: mark
-      - name: The public API is the same on every line
+      # for bin/line-preview.sh, as in line-matrix.yaml
+      - uses: actions/checkout@v7
+        with:
+          repository: vanillabp/camunda8-adapter
+          ref: main
+          path: camunda8-adapter
+          sparse-checkout: bin
+      # The preview line is compared in the night, by its job in line-matrix.yaml.
+      - name: The public API is the same on every GA line
         # Builds the API of every line, with no cluster. The worst run on record took
         # 3.7 minutes and the median 2.5.
         timeout-minutes: 20
-        run: bin/api-identity.sh
+        run: |
+          set -euo pipefail
+          lines=$(bin/release-lines.sh camunda8-adapter/bin/line-preview.sh pom.xml | jq -r '.[]')
+          bin/api-identity.sh ${lines}
       # also after a failed build: a 429 of Maven Central is the case to measure
       - name: Count what Maven fetched past the cache
         if: always()
@@ -209,7 +220,7 @@ jobs:
         run: node renovate/verify-line-gating.js
 
   # A release never publishes a preview line, and nothing would show a mistake in that before
-  # the first preview line comes and a release puts it on Maven Central. So the script which
+  # a release puts it on Maven Central. So the script which
   # says what a release publishes is run here against a copy of the POM with a preview line
   # added. The list has no input, so it is the same list with a release train and without.
   # See decision 45 in the repository's DECISIONS.md.
@@ -298,12 +309,8 @@ jobs:
   # A release does not read this run. It asks for a run of line-matrix.yaml on its commit, see
   # decision 44 in the repository's DECISIONS.md.
   #
-  # Called without 'preview-line-counts', so the job the night reads asks the GA lines alone
-  # here. Every line is a GA line today, so that asks for all of them, and the input is what
-  # keeps a red preview line out of this run once there is one again. The other half of that
-  # is in the matrix itself: the job of the preview line carries 'continue-on-error', because
-  # a red job of a called workflow makes the run of the caller red whatever the gate below
-  # says. See decision 14 in the repository's DECISIONS.md.
+  # The matrix leaves the preview line out when it is called from here. See
+  # DECISIONS.pending/preview-line-only-at-night.md in the repository.
   lines:
     # the matrix reads the snapshots of the other VanillaBP repositories from GitHub
     # Packages, see line-matrix.yaml. A called workflow gets no more than its caller allows
@@ -316,13 +323,7 @@ jobs:
   # given while a moved pin was what bought the matrix. It stays, because branch protection
   # stores the name, and a renamed check is one nobody requires any more.
   #
-  # It reads the GA lines of the matrix and not the matrix as a whole. Every line is a GA
-  # line today, so this check waits for all of them, 8.10 included. A preview line would
-  # build there like every other line and its job would be on the pull request to read
-  # without deciding this check: such a line is built against a pre-release which is
-  # rewritten under us, and a defect of that may cost a night, it may not cost a pull
-  # request. The night still opens an issue for it. See decision 14 in the repository's
-  # DECISIONS.md.
+  # It waits for every GA line, and the matrix builds no other line for a pull request.
   line-pins-verified:
     if: always()
     needs: lines
