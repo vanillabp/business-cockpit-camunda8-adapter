@@ -15,9 +15,15 @@ application. `max-jobs-active: 1` is for a method which takes minutes. A report 
 takes a moment. With the same limit it would queue, and the user task would appear in the cockpit late.
 A service task has no listener of the cockpit at all, so its settings were never a question.
 
-**So no two values can meet here.** All processes of a module which use the same form share one worker of
+**So no two values can meet within one workflow module.** All processes of a module which use the same form share one worker of
 this extension. The adapter has one for the same form as well, and it ends the start where two processes
 want different settings for it. That is one message for one mistake. This extension never sees the pair.
+
+Two workflow modules are another matter. If both use the same form without a prefix and in the same
+tenant, their job type is the same string, and each module opens a worker of its own for it. Then both
+need the same `job-lease`, or one starves the other. Before, the lease came from the adapter id and could
+not differ. The adapter compares within one module as well. Such modules take each other's jobs anyway,
+so they need a prefix or a tenant of their own, and nothing here checks for them.
 
 **The lease** follows the workflow module too. The job types of this extension are its own, so its
 workers cannot starve a worker of the adapter, whatever is written for a task. What decision 13 says about
