@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import io.camunda.client.api.worker.JobWorker;
 import io.vanillabp.camunda8.client.Camunda8ClientFactory.WorkflowModuleShutdownRegistration;
+import io.vanillabp.camunda8.client.Camunda8WorkerSettings;
 import io.vanillabp.camunda8.client.Camunda8Workers;
 import io.vanillabp.camunda8.observability.Camunda8Metrics;
 import io.vanillabp.camunda8.wiring.Camunda8FetchVariables;
@@ -48,9 +49,13 @@ import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
  * from the activation until the answer, so a report which outlives the lock is exactly the case the
  * lease was built for. The cluster hands the job out again, and the second run answers first. The
  * late answer of the first run is then refused and does not overwrite it. The adapter decides
- * whether a lease is asked for, not this extension. It is set per adapter id in
- * <code>vanillabp.adapters.&lt;id&gt;.job-lease</code>. See decision 13 in the repository's
- * DECISIONS.md.
+ * whether a lease is asked for, not this extension. It is set in
+ * <code>vanillabp.adapters.&lt;id&gt;.job-lease</code>, or for one workflow module. See decision 13
+ * in the repository's DECISIONS.md.
+ * <p>
+ * All settings of these workers are the ones the adapter has for the WORKFLOW MODULE. What the
+ * application wrote for a workflow or for a task is about its own methods, see
+ * {@link #settingsOfTheWorkflowModule}.
  * <p>
  * These workers usually stop because the pipeline stops workflow processing of their module.
  * Where a shutdown never gets that far, the adapter's client factory closes them. It is told
@@ -187,6 +192,28 @@ public class Camunda8CockpitWorkers {
 
   }
 
+  /**
+   * How the workers of one workflow module are set up: what the adapter resolves for the module,
+   * and for the adapter id where the module says nothing.
+   * <p>
+   * A value for a workflow or a task is left out on purpose. It is written for a method of the
+   * application, for example <code>max-jobs-active: 1</code> for one which takes minutes. A report
+   * about the same user task takes a moment and must not queue behind it. And the processes of a
+   * module which use the same form share one worker here. Two different values for them would leave
+   * no right answer. The adapter refuses such a pair for its own worker already, so this extension
+   * needs no message of its own.
+   */
+  private static Camunda8WorkerSettings settingsOfTheWorkflowModule(
+      final Camunda8Clients.Cluster cluster,
+      final String workflowModuleId) {
+
+    return cluster
+        .factory()
+        .getWorkerSettingsResolver()
+        .workerSettingsFor(workflowModuleId, null, null);
+
+  }
+
   private JobWorker open(
       final Camunda8Clients.Cluster cluster,
       final String workflowModuleId,
@@ -205,20 +232,17 @@ public class Camunda8CockpitWorkers {
         .timeout(lockOfAListenerJob(cluster, workflowModuleId))
         .name("vanillabp-businesscockpit-%s-%s".formatted(cluster.scope().adapterId(), listenerType))
         .fetchVariables(variables);
-    // the two things a worker cannot inherit from the client the adapter built, and therefore
-    // the only two this extension repeats: the stream timeout, which the client has no setting
-    // for, and the job counters, which exist per worker because they carry the job type.
-    // Whether jobs are streamed, how often a worker polls and how long a request may take are
-    // set on the client, where an environment variable can still overrule them. Naming any of
-    // them here would take that way out away without saying so
+    // set up by the adapter, like its own workers. It sets what was written for the workflow
+    // module, the two timeouts of a job stream, the counters and the name. What was written at the
+    // adapter level stays on the client, where an environment variable can still overrule it
+    final var settings = settingsOfTheWorkflowModule(cluster, workflowModuleId);
     builder = Camunda8Workers
-        .applyWorkerOptions(
-            builder, cluster.scope().adapterId(), listenerType, cluster.configuration(), metrics);
+        .applyWorkerOptions(builder, cluster.scope().adapterId(), listenerType, settings, metrics);
     // a listener job is held from the activation until the answer, which is the case a lease
     // is for. The adapter decides whether one is asked for: it knows whether its release line
     // has a lease and what the application configured. Two components which lease the same job type
     // with different opinions starve each other
-    builder = Camunda8Workers.leaseTheActivations(builder, cluster.configuration());
+    builder = Camunda8Workers.leaseTheActivations(builder, settings);
     final var tenantId = cluster.scope().tenantIdOf(workflowModuleId);
     if (tenantId != null) {
       // with 'by-adapter': jobs of a tenant are only delivered to workers subscribing for
@@ -229,7 +253,9 @@ public class Camunda8CockpitWorkers {
         .info(
             "Camunda8[{}]: the Business Cockpit opened a worker for '{}' of workflow module '{}', fetching {}",
             cluster.scope().adapterId(), listenerType, workflowModuleId, variables);
-    return builder.open();
+    // opened by the adapter, which counts it. The workers of both share the connections of one
+    // client, and a shutdown waits for the requests of both
+    return Camunda8Workers.open(builder, cluster.factory(), settings);
 
   }
 

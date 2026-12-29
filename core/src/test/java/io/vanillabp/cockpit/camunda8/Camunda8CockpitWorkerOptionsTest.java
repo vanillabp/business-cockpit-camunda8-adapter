@@ -6,9 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,10 +29,15 @@ import io.camunda.client.api.worker.JobWorkerBuilderStep1.JobWorkerBuilderStep3;
 import io.camunda.client.api.worker.JobWorkerMetrics;
 import io.vanillabp.camunda8.client.Camunda8AdapterConfiguration;
 import io.vanillabp.camunda8.client.Camunda8AdapterConfiguration.JobLease;
+import io.vanillabp.camunda8.client.Camunda8ClientFactory;
 import io.vanillabp.camunda8.client.Camunda8ClientFactoryRegistry;
+import io.vanillabp.camunda8.client.Camunda8WorkerKeys;
+import io.vanillabp.camunda8.client.Camunda8WorkerSettings;
 import io.vanillabp.camunda8.observability.Camunda8Metrics;
 import io.vanillabp.camunda8.wiring.Camunda8MultiInstance;
+import io.vanillabp.camunda8.wiring.Camunda8WorkerSettingsResolver;
 import io.vanillabp.cockpit.camunda8.Camunda8CockpitDeployments.WiredListener;
+import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -45,11 +52,12 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * activation. That is one call to the same adapter. So the tests here check that the extension
  * asked, and let the adapter answer whether the release line has a lease at all.
  * <p>
- * It carries nothing else. Whether jobs are streamed, how often a worker polls and how long a
- * request may take are set on the client, where an environment variable can still overrule
- * them. A worker which set any of them again would silently beat that environment variable, and
- * nothing in a running application would show it. So the test checks that those four setters
- * stay untouched.
+ * What the ADAPTER level says about streaming, polling, the jobs a worker may hold and the time of
+ * a request is set on the client, where an environment variable can still overrule it. A worker
+ * which set any of them again would silently beat that environment variable. So the test checks
+ * that those four setters stay untouched. A value for the WORKFLOW MODULE is set on the worker,
+ * as the adapter does it for its own workers. What is written for a workflow or a task is about
+ * the methods of the application, and does not reach a worker of this extension.
  */
 @ExtendWith(SuppressOutputExtension.class)
 public class Camunda8CockpitWorkerOptionsTest {
@@ -104,6 +112,12 @@ public class Camunda8CockpitWorkerOptionsTest {
 
     final var factory = clientFactories.getFactory(ADAPTER_ID);
     when(factory.getConfiguration()).thenReturn(configuration);
+    // the levels below the adapter say nothing, unless a test says otherwise
+    when(factory.getWorkerSettingsResolver())
+        .thenReturn((
+            workflowModuleId,
+            bpmnProcessId,
+            taskDefinition) -> Camunda8WorkerSettings.ofTheAdapter(ADAPTER_ID, configuration));
     when(factory.getClient().newWorker().jobType(LISTENER_TYPE).handler(any())).thenReturn(builder);
     when(builder.open()).thenReturn(mock(JobWorker.class));
 
@@ -133,6 +147,126 @@ public class Camunda8CockpitWorkerOptionsTest {
     workers.open(ADAPTER_ID, MODULE_ID, new Camunda8MultiInstance.Registry());
 
     verify(builder).timeout(Duration.ofMinutes(7));
+
+  }
+
+  /**
+   * What the configuration of the adapter says at one level about its workers.
+   */
+  private static Camunda8WorkerKeys keysOf(
+      final Camunda8WorkerKeys.Level level,
+      final String section,
+      final int maxJobsActive,
+      final JobLease jobLease) {
+
+    return new Camunda8WorkerKeys(
+        level, section, maxJobsActive, Duration.ofMillis(maxJobsActive), Duration
+            .ofSeconds(maxJobsActive), true, Duration.ofHours(1), Duration.ofMinutes(5), jobLease, section);
+
+  }
+
+  /**
+   * The configuration of an application which says something at every level. Each level has a
+   * number of its own, so a test sees which one arrived.
+   */
+  private Camunda8WorkerSettingsResolver everyLevelSaysSomething() {
+
+    final var perModule = keysOf(Camunda8WorkerKeys.Level.WORKFLOW_MODULE, "of-the-module", 3, JobLease.USE);
+    final var perWorkflow = keysOf(Camunda8WorkerKeys.Level.WORKFLOW, "of-the-workflow", 2, JobLease.DO_NOT_USE);
+    final var perTask = keysOf(Camunda8WorkerKeys.Level.TASK, "of-the-task", 1, JobLease.DO_NOT_USE);
+    return (
+        workflowModuleId,
+        bpmnProcessId,
+        taskDefinition) -> {
+      final var levels = new LinkedList<Camunda8WorkerKeys>();
+      if (taskDefinition != null) {
+        levels.add(perTask);
+      }
+      if (bpmnProcessId != null) {
+        levels.add(perWorkflow);
+      }
+      if (MODULE_ID.equals(workflowModuleId)) {
+        levels.add(perModule);
+      }
+      levels.add(configuration.workerKeys(ADAPTER_ID));
+      return Camunda8WorkerSettings.resolve(levels);
+    };
+
+  }
+
+  @Test
+  @DisplayName("A worker follows what the adapter is told for the workflow module")
+  public void theWorkerFollowsTheWorkflowModule() {
+
+    when(clientFactories.getFactory(ADAPTER_ID).getWorkerSettingsResolver()).thenReturn(everyLevelSaysSomething());
+    configuration.setJobLease(JobLease.DO_NOT_USE);
+
+    workers.open(ADAPTER_ID, MODULE_ID, new Camunda8MultiInstance.Registry());
+
+    verify(builder).maxJobsActive(3);
+    verify(builder).pollInterval(Duration.ofMillis(3));
+    verify(builder).requestTimeout(Duration.ofSeconds(3));
+    verify(builder).streamTimeout(Duration.ofHours(1));
+    verify(builder).name("of-the-module");
+    assertEquals(
+        Camunda8WorkerSettings
+            .resolve(List.of(keysOf(Camunda8WorkerKeys.Level.WORKFLOW_MODULE, "of-the-module", 3, JobLease.USE)))
+            .leasesItsJobs(),
+        theWorkerAskedForALease(),
+        "the lease follows the workflow module as well, where the line has one");
+
+  }
+
+  @Test
+  @DisplayName("One job at a time for a user task or its workflow does not slow down the reports about it")
+  public void whatIsWrittenForATaskIsAboutTheApplicationsOwnMethod() {
+
+    // two processes with the same form reference share one worker, and the application wrote a
+    // value for the user task. The value is about the method behind the task
+    final var form = Camunda8CockpitListeners.listenerTypeOf("approve");
+    for (final var process : List.of(PROCESS_ID, "AnotherProcess")) {
+      deployments
+          .register(
+              ADAPTER_ID, MODULE_ID,
+              new WiredListener(form, process, process, "Approve", null, null, "loanId", "approve"));
+    }
+    final var workerOfTheForm = mock(JobWorkerBuilderStep3.class, Answers.RETURNS_SELF);
+    when(workerOfTheForm.open()).thenReturn(mock(JobWorker.class));
+    final var factory = clientFactories.getFactory(ADAPTER_ID);
+    when(factory.getClient().newWorker().jobType(form).handler(any())).thenReturn(workerOfTheForm);
+    when(factory.getWorkerSettingsResolver()).thenReturn(everyLevelSaysSomething());
+    final var publisher = mock(BusinessCockpitEventPublisher.class);
+    workers = new Camunda8CockpitWorkers(
+        new Camunda8Clients(clientFactories, null), deployments, metrics, () -> publisher);
+
+    workers.open(ADAPTER_ID, MODULE_ID, new Camunda8MultiInstance.Registry());
+
+    verify(workerOfTheForm).maxJobsActive(3);
+    verify(workerOfTheForm, never()).maxJobsActive(1);
+    verify(workerOfTheForm, never()).maxJobsActive(2);
+
+  }
+
+  @Test
+  @DisplayName("A worker is counted by the adapter, with its own request timeout")
+  public void theAdapterCountsTheWorker() {
+
+    try (final var factory = new Camunda8ClientFactory(ADAPTER_ID, new Camunda8AdapterConfiguration())) {
+      final var adapterOfThisCluster = spy(factory);
+      final var client = clientFactories.getFactory(ADAPTER_ID).getClient();
+      doReturn(client).when(adapterOfThisCluster).getClient();
+      adapterOfThisCluster.provideWorkerSettingsResolver(everyLevelSaysSomething());
+      when(clientFactories.getFactory(ADAPTER_ID)).thenReturn(adapterOfThisCluster);
+      workers = new Camunda8CockpitWorkers(
+          new Camunda8Clients(clientFactories, null), deployments, metrics, () -> null);
+
+      workers.open(ADAPTER_ID, MODULE_ID, new Camunda8MultiInstance.Registry());
+
+      // the adapter holds these against its connection pool and against the shutdown grace
+      assertEquals(1, adapterOfThisCluster.countTheOpenWorkers());
+      assertEquals(
+          Duration.ofSeconds(3), adapterOfThisCluster.longestRequestTimeoutOfTheOpenWorkers(Duration.ofMillis(1)));
+    }
 
   }
 
