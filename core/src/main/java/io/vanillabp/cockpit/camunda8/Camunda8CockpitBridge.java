@@ -575,12 +575,17 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
   }
 
   /**
-   * A user task is gone if the exporter is past its key and the storage holds no such task. How long
-   * ago its workflow started says nothing here, because the task may have been created a moment ago.
+   * A user task is gone if the cluster removed its workflow, see {@link Camunda8RemovedHistory}, and
+   * the storage holds no such task. A workflow is removed only after it ended, and its tasks ended
+   * before that. So the record of such a task was written long ago and is not merely late.
    * <p>
-   * The storage removes the history of a workflow as a whole. So where VanillaBP or the entry names
-   * the workflow of the task, that one has to be gone as well. If it is there, the id names no task
-   * of this case, and somebody has to look at that.
+   * Without a known workflow this is no answer. The storage may keep workflows and user tasks in two
+   * indexes, and each becomes visible on its own. A later workflow can then be seen a moment before
+   * the task, although both are written. The entry waits and is blocked in the end.
+   * <p>
+   * How long ago the workflow started says nothing here, because the task may have been created a
+   * moment ago. If the storage still holds the workflow, the id may name no task of this case, and
+   * somebody has to look at that.
    */
   @Override
   public Optional<String> whyTheUserTaskIsGone(
@@ -597,14 +602,17 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
                 userTask.workflowModuleId(), userTask.bpmnProcessId(), userTask.workflowAggregateId())
                 .map(WorkflowStart::workflowId))
         .flatMap(this::workflowKeyOf);
+    if (workflowKey.isEmpty()) {
+      return Optional.empty();
+    }
     final var history = new Camunda8RemovedHistory(cluster.client());
-    if (!history.removedTheUserTask(key.get()) || workflowKey.map(history::holdsTheWorkflow).orElse(false)) {
+    if (!history.removedTheWorkflow(workflowKey.get()) || !history.missesTheUserTask(key.get())) {
       return Optional.empty();
     }
     return Optional
         .of(
-            "Camunda 8 holds no record of user task '%s', but it holds a workflow which started later, so it removed the history of the task with that of its workflow"
-                .formatted(key.get()));
+            "Camunda 8 holds no record of user task '%s' and none of its workflow '%s', but it holds a workflow which started later, so it removed the history of both after the end of the workflow"
+                .formatted(key.get(), workflowKey.get()));
 
   }
 

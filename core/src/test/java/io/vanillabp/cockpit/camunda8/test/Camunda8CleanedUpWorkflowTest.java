@@ -258,15 +258,18 @@ public class Camunda8CleanedUpWorkflowTest {
 
   }
 
+  /**
+   * The storage may keep workflows and user tasks in two indexes, and each becomes visible on its own.
+   * So a later workflow says nothing about a task as long as nobody knows the workflow of that task.
+   */
   @Test
-  @DisplayName("A user task of a workflow nobody knows ends its entry as well, because its own key is enough")
-  public void aUserTaskWithoutItsWorkflowEndsItsEntry() {
+  @DisplayName("A user task of a workflow nobody knows waits and is blocked, because a later workflow may be visible before the task is")
+  public void aUserTaskWithoutItsWorkflowBlocksItsEntry() {
 
     theStorageHolds(A_LATER_WORKFLOW);
 
-    assertDoesNotThrow(() -> dispatchTheChangeOfTheUserTask(INSIDE_THE_WINDOW));
-
-    verifyNoInteractions(transport);
+    assertThrows(PhaseTwoRetryLater.class, () -> dispatchTheChangeOfTheUserTask(INSIDE_THE_WINDOW));
+    assertThrows(PhaseTwoPermanentFailure.class, () -> dispatchTheChangeOfTheUserTask(AFTER_THE_WINDOW));
 
   }
 

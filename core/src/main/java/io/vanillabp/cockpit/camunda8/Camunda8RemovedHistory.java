@@ -50,11 +50,15 @@ class Camunda8RemovedHistory {
 
   /**
    * Whether the exporter is past this key and the storage holds no such user task.
+   * <p>
+   * This alone proves nothing. The storage may keep user tasks in another index than workflows, and
+   * the later workflow may become visible first. So ask {@link #removedTheWorkflow} about the workflow
+   * of the task as well.
    *
    * @param userTaskKey The key of a user task which existed
-   * @return Whether the cluster removed it
+   * @return Whether the task is missing although the exporter is past it
    */
-  boolean removedTheUserTask(
+  boolean missesTheUserTask(
       final long userTaskKey) {
 
     return theExporterIsPast(userTaskKey) && !holdsTheUserTask(userTaskKey);
