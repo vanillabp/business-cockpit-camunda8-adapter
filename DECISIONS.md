@@ -864,7 +864,8 @@ At the dispatch, `workflowsOfAggregate` reads the storage. Where the note has a 
 it reads that one workflow by its key, for the version, and does not search. Where there is no note,
 it searches the storage by the aggregate id variable, the way it always did. Where the storage holds
 no record yet, the answer is empty, and the extension asks again a little later, for up to ten
-minutes. After that the extension logs an error and leaves the entry blocked in the outbox. The
+minutes. After that the extension logs an error and leaves the entry blocked in the outbox, unless the
+bridge knows that the cluster removed the history. The
 bridge throws no `PhaseTwoRetryLater` itself. An empty answer at the dispatch is what tells the
 extension to try again, and the window is the extension's. A read by key which finds no record is said
 with a debug line, not with a warning. The extension says it once at the first attempt and once more

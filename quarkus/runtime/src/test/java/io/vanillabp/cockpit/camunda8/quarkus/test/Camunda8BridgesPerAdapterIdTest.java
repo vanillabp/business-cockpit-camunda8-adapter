@@ -20,6 +20,8 @@ import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
 import io.vanillabp.integration.adapter.migration.config.AdapterConfigProperties;
 import io.vanillabp.integration.adapter.migration.config.MigrationAdapterProperties;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
+import io.vanillabp.integration.extension.spi.handler.ExtensionHandlers;
+import io.vanillabp.integration.extension.spi.resolver.TaskDeliveryLogResolver;
 import io.vanillabp.integration.spi.workflowtask.WorkflowTaskClaims;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 import jakarta.enterprise.inject.Instance;
@@ -50,6 +52,13 @@ public class Camunda8BridgesPerAdapterIdTest {
   @SuppressWarnings("unchecked")
   private final Instance<BusinessCockpitEventPublisher> publisher = mock(Instance.class);
 
+  /** Both are asked only for a workflow the storage does not know, so never here. */
+  @SuppressWarnings("unchecked")
+  private final Instance<TaskDeliveryLogResolver> deliveryLogs = mock(Instance.class);
+
+  @SuppressWarnings("unchecked")
+  private final Instance<ExtensionHandlers> handlers = mock(Instance.class);
+
   private List<String> bridgedAdapterIds(
       final MigrationAdapterProperties properties) {
 
@@ -57,7 +66,7 @@ public class Camunda8BridgesPerAdapterIdTest {
         .businessCockpitCamunda8Bridges(
             new Camunda8Clients(clientFactories, null), properties, workflowTaskClaims, mock(
                 WorkflowElection.class),
-            new Camunda8CockpitDeployments(), publisher)
+            new Camunda8CockpitDeployments(), publisher, deliveryLogs, handlers)
         .stream()
         .map(bridge -> bridge.adapterId())
         .toList();
