@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.search.filter.UserTaskFilter;
 import io.camunda.client.api.search.response.UserTask;
+import io.vanillabp.camunda8.client.Camunda8Trail;
 
 /**
  * Searches the user tasks of several BPMN processes. This is the 8.8 variant.
@@ -39,14 +40,12 @@ final class Camunda8UserTaskSearch {
     final var byKey = new LinkedHashMap<Long, UserTask>();
     scopedBpmnProcessIds
         .forEach(
-            scopedBpmnProcessId -> client
+            scopedBpmnProcessId -> Camunda8Trail.call(client
                 .newUserTaskSearchRequest()
                 .filter(filter -> {
                   filter.bpmnProcessId(scopedBpmnProcessId);
                   conditions.accept(filter);
-                })
-                .send()
-                .join()
+                }), "SearchUserTasks of BPMN processes {} with the id of the workflow aggregate", scopedBpmnProcessId)
                 .items()
                 .forEach(task -> byKey.putIfAbsent(task.getUserTaskKey(), task)));
     return List.copyOf(byKey.values());

@@ -18,6 +18,7 @@ import io.camunda.client.api.search.response.ProcessInstance;
 import io.camunda.client.api.search.response.UserTask;
 import io.camunda.client.api.search.response.Variable;
 import io.vanillabp.camunda8.client.Camunda8Errors;
+import io.vanillabp.camunda8.client.Camunda8Trail;
 import io.vanillabp.camunda8.deployment.Camunda8DeploymentService;
 import io.vanillabp.camunda8.processservice.Camunda8Searches;
 import io.vanillabp.camunda8.processservice.Camunda8VariableFilters;
@@ -32,6 +33,7 @@ import io.vanillabp.cockpit.extension.spi.WorkflowReference;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
 import io.vanillabp.integration.extension.spi.election.WorkflowStart;
 import io.vanillabp.integration.extension.spi.handler.HandlerMultiInstance;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 import io.vanillabp.integration.spi.workflowtask.WorkflowTaskClaims;
 
 /**
@@ -176,19 +178,16 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
 
     final UserTask read;
     try {
-      read = cluster
+      read = Camunda8Trail.call(cluster
           .client()
-          .newUserTaskGetRequest(Long.parseLong(userTask.userTaskId()))
-          .send()
-          .join();
+          .newUserTaskGetRequest(Long.parseLong(userTask.userTaskId())), "GetUserTask {}", userTask.userTaskId());
     } catch (final RuntimeException e) {
       if (!Camunda8Errors.notFound(e)) {
         throw e;
       }
       sayTheStorageHasNotWritten(
           "user task '%s' of aggregate '%s'"
-              .formatted(userTask.userTaskId(), userTask.workflowAggregateId()),
-          e);
+              .formatted(userTask.userTaskId(), userTask.workflowAggregateId()));
       return Optional.empty();
     }
     final var variables = variablesOfTheTask(userTask, read);
@@ -274,15 +273,13 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
 
     final List<Variable> stored;
     try {
-      stored = cluster
+      stored = Camunda8Trail.call(cluster
           .client()
           .newUserTaskEffectiveVariableSearchRequest(task.getUserTaskKey())
           .filter(filter -> filter.name(name -> name.in(List.copyOf(names))))
           // a provider gets the whole value, as it does from a job. The storage shortens long
           // values unless it is told not to
-          .withFullValues()
-          .send()
-          .join()
+          .withFullValues(), "SearchUserTaskEffectiveVariables {} of user task {}", names, userTask.userTaskId())
           .items();
     } catch (final RuntimeException e) {
       if (!Camunda8Errors.notFound(e)) {
@@ -290,8 +287,7 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
       }
       sayTheStorageHasNotWritten(
           "the variables of user task '%s' of aggregate '%s'"
-              .formatted(userTask.userTaskId(), userTask.workflowAggregateId()),
-          e);
+              .formatted(userTask.userTaskId(), userTask.workflowAggregateId()));
       return Optional.empty();
     }
     final var jsonMapper = cluster.client().getConfiguration().getJsonMapper();
@@ -366,22 +362,26 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
     // only the storage knows the version of this workflow
     final ProcessInstance instance;
     try {
-      instance = cluster
-          .client()
-          .newProcessInstanceGetRequest(Long.parseLong(workflow.workflowId()))
-          .send()
-          .join();
+      instance = readTheWorkflow(Long.valueOf(workflow.workflowId()));
     } catch (final RuntimeException e) {
       if (!Camunda8Errors.notFound(e)) {
         throw e;
       }
       sayTheStorageHasNotWritten(
           "workflow '%s' of aggregate '%s'"
-              .formatted(workflow.workflowId(), workflow.workflowAggregateId()),
-          e);
+              .formatted(workflow.workflowId(), workflow.workflowAggregateId()));
       return Optional.empty();
     }
     return Optional.of(prefillOf(workflow, processVersionOf(instance.getProcessDefinitionVersion())));
+
+  }
+
+  private ProcessInstance readTheWorkflow(
+      final Long workflowKey) {
+
+    return Camunda8Trail.call(cluster
+        .client()
+        .newProcessInstanceGetRequest(workflowKey), "GetProcessInstance {}", workflowKey);
 
   }
 
@@ -413,22 +413,21 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
    * asked about by its key.
    * <p>
    * The dispatch of a changed aggregate or a changed user task asks this way, and it asks again a
-   * little later while the answer is empty. The extension says so in its own log, once at the first
-   * attempt and once more where it gives up. A line per attempt here would only repeat it.
+   * little later while the answer is empty. So this is a line at DEBUG, and the extension warns or
+   * says at ERROR when it gives up.
    * <code>BusinessCockpitService.getUserTask</code> reads a task by its key as well, but only after
    * a search found it. An empty search names both readings in the log itself.
    *
    * @param what What was read, for the message
-   * @param notFound The cluster's answer, or <code>null</code> for an empty search
    */
   private void sayTheStorageHasNotWritten(
-      final String what,
-      final RuntimeException notFound) {
+      final String what) {
 
-    logger
-        .debug(
-            "Camunda8[{}]: the cluster's searchable storage holds no record of {} yet. Either the exporter which writes that storage has not caught up with it, or there is no such record any more. The Business Cockpit asks again a little later.",
-            adapterId(), what, notFound);
+    DebugTrail
+        .step(
+            Camunda8CockpitStep.STORAGE_HOLDS_NO_RECORD,
+            "the storage of the cluster holds no record of {}. Either its exporter is behind, or the record was removed",
+            what);
 
   }
 
@@ -464,8 +463,7 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
     if (found.isEmpty()) {
       sayTheStorageHasNotWritten(
           "a workflow of aggregate '%s' of '%s/%s'"
-              .formatted(workflowAggregateId, workflowModuleId, bpmnProcessId),
-          null);
+              .formatted(workflowAggregateId, workflowModuleId, bpmnProcessId));
     }
     return found
         .stream()
@@ -815,11 +813,7 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
       final Long workflowKey) {
 
     try {
-      final var instance = cluster
-          .client()
-          .newProcessInstanceGetRequest(workflowKey)
-          .send()
-          .join();
+      final var instance = readTheWorkflow(workflowKey);
       return Optional
           .of(
               new WorkflowReference(
@@ -832,8 +826,7 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
       }
       sayTheStorageHasNotWritten(
           "workflow '%s' of aggregate '%s' of '%s/%s', which VanillaBP started without writing down its version"
-              .formatted(workflowKey, workflowAggregateId, workflowModuleId, bpmnProcessId),
-          e);
+              .formatted(workflowKey, workflowAggregateId, workflowModuleId, bpmnProcessId));
       return Optional.empty();
     }
 
@@ -852,7 +845,7 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
         .scope()
         .scopedProcessIdOf(workflowModuleId, bpmnProcessId);
     final var tenantId = cluster.scope().tenantIdOf(workflowModuleId);
-    return cluster
+    return Camunda8Trail.call(cluster
         .client()
         .newProcessInstanceSearchRequest()
         // the process id as the cluster knows it, the tenant of the workflow module and the
@@ -863,9 +856,8 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
             filter -> Camunda8Searches
                 .scopedTo(
                     filter, scopedProcessId, tenantId,
-                    aggregateIdNameOf(workflowModuleId, bpmnProcessId), workflowAggregateId))
-        .send()
-        .join()
+                    aggregateIdNameOf(workflowModuleId, bpmnProcessId), workflowAggregateId)),
+        "SearchProcessInstances of BPMN process '{}' with the id of the workflow aggregate", scopedProcessId)
         .items()
         .stream()
         // a called process inherits the variables of its caller. Where it shares the caller's

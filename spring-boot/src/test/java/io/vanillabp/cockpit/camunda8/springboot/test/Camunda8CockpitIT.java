@@ -52,7 +52,9 @@ import io.vanillabp.cockpit.extension.spi.BusinessCockpitBpmsBridge;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
 import io.vanillabp.cockpit.extension.test.support.CockpitServer;
+import io.vanillabp.cockpit.extension.test.support.WhatVanillaBpLogged;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
+import io.vanillabp.integration.extension.spi.resolver.TaskDeliveryLogResolver;
 import io.vanillabp.integration.test.utils.CapturedOutput;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
@@ -188,6 +190,9 @@ public class Camunda8CockpitIT {
 
   @Autowired
   private DetailsProviderGate gate;
+
+  @Autowired
+  private TaskDeliveryLogResolver deliveryLogs;
 
   /** VanillaBP's election, which says what key it wrote down when it started a workflow. */
   @Autowired
@@ -823,6 +828,94 @@ public class Camunda8CockpitIT {
     // The customer in that body is what the details provider read from the case, so the report
     // shows that the provider ran on the real aggregate. The provider wrote nothing to it. A
     // details provider only answers a question.
+
+  }
+
+  /**
+   * The steps of one workflow and one operation. A job names the workflow by its key only, and the
+   * core names a dispatch by the id of the aggregate only.
+   */
+  private static List<String> stepsOf(
+      final WhatVanillaBpLogged log,
+      final String operation,
+      final String workflowId,
+      final Long aggregateId) {
+
+    return log
+        .trailAbout("action=businesscockpit:%s".formatted(operation))
+        .stream()
+        .filter(
+            line -> line.contains("workflow.id=%s".formatted(workflowId)) || line
+                .contains(
+                    "bpmn.process=%s, workflow.aggregate.id=%s]"
+                        .formatted(TestWorkflowService.BPMN_PROCESS_ID, aggregateId)) || line
+                            .contains(
+                                "bpmn.process=%s, workflow.aggregate.id=%s,"
+                                    .formatted(TestWorkflowService.BPMN_PROCESS_ID, aggregateId)))
+        .map(line -> line.substring(0, line.indexOf(':')))
+        .toList();
+
+  }
+
+  @Test
+  @DisplayName("With DEBUG on the trail, a report is followed from the listener job to the cockpit, and so is a question to the cluster")
+  public void theTrailOfAReport() {
+
+    try (var log = WhatVanillaBpLogged.withLogback()) {
+      final var aggregate = aStartedWorkflow("Theodora Dix");
+      final var userTaskId = userTaskIdOf(aggregate);
+      final var workflowId = idOf(
+          CockpitServer.awaitRequest("/usertask/created", "\"customer\":\"Theodora Dix\""), "workflowId");
+      log.awaitStep("ACCEPTED_BY_COCKPIT", "task.id=%s".formatted(userTaskId));
+
+      final var steps = stepsOf(log, "PUBLISH_USER_TASK_EVENT", workflowId, aggregate.getId());
+      // the entry may be dispatched before the worker answered the cluster, so that one is looked at
+      // on its own. The adapter writes the call which completes the job
+      assertTrue(steps.contains("HANDED_BACK_TO_BPMS"), steps.toString());
+      assertEquals(
+          List
+              .of(
+                  "RECEIVED_FROM_BPMS", "ASKING_DETAILS_PROVIDER", "DETAILS_PROVIDER_ANSWERED", "REPORT_BUILT",
+                  "PLANNED_IN_OUTBOX", "DISPATCHED_FROM_OUTBOX", "SENDING_TO_COCKPIT", "ACCEPTED_BY_COCKPIT"),
+          steps
+              .stream()
+              .filter(step -> !List.of("HANDED_BACK_TO_BPMS", "CALLING_BPMS", "BPMS_ANSWERED").contains(step))
+              .toList());
+
+      // a change of the task is read from the cluster while its entry is dispatched
+      log.forget();
+      changeTheCase(
+          aggregate.getId(), attached -> workflowService.businessCockpit().aggregateChanged(attached, userTaskId));
+      log.awaitStep("ACCEPTED_BY_COCKPIT", "task.id=%s".formatted(userTaskId));
+      final var ofTheChange = stepsOf(log, "PUBLISH_USER_TASK_EVENT", workflowId, aggregate.getId());
+      assertEquals("CALLED_BY_APPLICATION", ofTheChange.getFirst(), ofTheChange.toString());
+      assertTrue(
+          log
+              .trailAbout("BPMS_ANSWERED: GetUserTask %s".formatted(userTaskId))
+              .stream()
+              .anyMatch(line -> line.contains("adapter=c8")),
+          log.trailAbout("BPMS_ANSWERED").toString());
+      assertTrue(ofTheChange.containsAll(List.of("CALLING_BPMS", "CHANGE_RESOLVED", "REPORT_BUILT")), ofTheChange
+          .toString());
+
+      // the listener at the process tells the end, so VanillaBP does not ask the cluster for it
+      log.forget();
+      transactions
+          .executeWithoutResult(
+              status -> workflowService
+                  .processes()
+                  .completeUserTask(aggregates.findById(aggregate.getId()).orElseThrow(), userTaskId));
+      log.awaitStep("WORKFLOW_END_TOLD", "workflow.id=%s".formatted(workflowId));
+      assertNotNull(
+          deliveryLogs
+              .resolveFor(TestAggregate.class)
+              .workflowStartOf(MODULE_ID, TestWorkflowService.BPMN_PROCESS_ID, String.valueOf(aggregate.getId()))
+              .orElseThrow()
+              .taskClosedAt());
+
+      assertEquals(List.of(), log.louderThanDebugFrom("io.vanillabp.cockpit"));
+      assertFalse(log.everything().toString().contains("Theodora Dix"), log.everything().toString());
+    }
 
   }
 
@@ -1541,7 +1634,8 @@ public class Camunda8CockpitIT {
 
     waitingWorkflowService.forgetWhatWasReported();
     final var aggregate = aStartedWaitingWorkflowWhoseReportsAreHeld("Leonie");
-    try {
+    // the adapter says at DEBUG that an answer came too late, because nobody has to act on it
+    try (var ignored = WhatVanillaBpLogged.withLogback()) {
       // the report of the started case is inside the details provider now, and the lock of its
       // listener job is running out under it
       awaitHeldReports(1, "the details provider to reach the held call");

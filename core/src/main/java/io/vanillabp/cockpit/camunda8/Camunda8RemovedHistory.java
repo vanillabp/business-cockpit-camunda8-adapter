@@ -2,6 +2,7 @@ package io.vanillabp.cockpit.camunda8;
 
 import io.camunda.client.CamundaClient;
 import io.vanillabp.camunda8.client.Camunda8Errors;
+import io.vanillabp.camunda8.client.Camunda8Trail;
 
 /**
  * Tells a record the searchable storage of a cluster removed from one the exporter has not written
@@ -74,26 +75,27 @@ class Camunda8RemovedHistory {
   boolean holdsTheWorkflow(
       final long workflowKey) {
 
-    return isFound(() -> client.newProcessInstanceGetRequest(workflowKey).send().join());
+    return isFound(() -> Camunda8Trail.call(client.newProcessInstanceGetRequest(workflowKey),
+        "GetProcessInstance {}, to see whether its history was removed", workflowKey));
 
   }
 
   private boolean holdsTheUserTask(
       final long userTaskKey) {
 
-    return isFound(() -> client.newUserTaskGetRequest(userTaskKey).send().join());
+    return isFound(() -> Camunda8Trail.call(client.newUserTaskGetRequest(userTaskKey),
+        "GetUserTask {}, to see whether its history was removed", userTaskKey));
 
   }
 
   private boolean theExporterIsPast(
       final long key) {
 
-    return client
+    return Camunda8Trail.call(client
         .newProcessInstanceSearchRequest()
         .sort(sort -> sort.startDate().desc())
-        .page(page -> page.limit(LATEST_WORKFLOWS))
-        .send()
-        .join()
+        .page(page -> page.limit(LATEST_WORKFLOWS)),
+        "SearchProcessInstances for the latest ones, to see whether the exporter is past {}", key)
         .items()
         .stream()
         .anyMatch(workflow -> (workflow.getProcessInstanceKey() > key) && (partitionOf(

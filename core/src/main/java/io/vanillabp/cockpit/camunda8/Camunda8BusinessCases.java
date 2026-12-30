@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.vanillabp.camunda8.client.Camunda8Errors;
+import io.vanillabp.camunda8.client.Camunda8Trail;
 
 /**
  * Which process instance is the business case of an instance in a call hierarchy.
@@ -248,11 +249,10 @@ final class Camunda8BusinessCases {
 
     final List<io.camunda.client.api.search.response.ProcessInstanceCallHierarchyEntryResponse> hierarchy;
     try {
-      hierarchy = cluster
+      hierarchy = Camunda8Trail.call(cluster
           .client()
-          .newProcessInstanceGetCallHierarchyRequest(processInstanceKey)
-          .send()
-          .join();
+          .newProcessInstanceGetCallHierarchyRequest(processInstanceKey), "GetProcessInstanceCallHierarchy {}",
+          processInstanceKey);
     } catch (final RuntimeException e) {
       if (Camunda8Errors.notFound(e)) {
         return null;
@@ -289,11 +289,9 @@ final class Camunda8BusinessCases {
     }
     final String processId;
     try {
-      processId = cluster
+      processId = Camunda8Trail.call(cluster
           .client()
-          .newProcessDefinitionGetRequest(processDefinitionKey)
-          .send()
-          .join()
+          .newProcessDefinitionGetRequest(processDefinitionKey), "GetProcessDefinition {}", processDefinitionKey)
           .getProcessDefinitionId();
     } catch (final RuntimeException e) {
       if (Camunda8Errors.notFound(e)) {

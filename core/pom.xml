@@ -106,6 +106,12 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- reads what VanillaBP and this extension log -->
+      <groupId>io.vanillabp.businesscockpit</groupId>
+      <artifactId>extensions-commons-test-support</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <!-- brings the output suppression every VanillaBP test class registers, and with it the
         Mockito the cluster's own types are stood in with. It also holds PublishedPom, which
         says what a flattened published POM promises an application. Every VanillaBP repository

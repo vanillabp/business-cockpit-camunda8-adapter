@@ -54,6 +54,7 @@ import io.vanillabp.cockpit.extension.spi.WorkflowReference;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
 import io.vanillabp.integration.extension.spi.election.WorkflowStart;
 import io.vanillabp.integration.spi.IdentifierScoping;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 import io.vanillabp.integration.spi.workflowtask.WorkflowTaskClaims;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
@@ -129,6 +130,8 @@ public class Camunda8CockpitBridgeTest {
 
     linesTheBridgeWrote.start();
     theLoggerOfTheBridge().addAppender(linesTheBridgeWrote);
+    theTrail().setLevel(Level.DEBUG);
+    theTrail().addAppender(linesTheBridgeWrote);
 
   }
 
@@ -136,6 +139,8 @@ public class Camunda8CockpitBridgeTest {
   public void stopListening() {
 
     theLoggerOfTheBridge().detachAppender(linesTheBridgeWrote);
+    theTrail().detachAppender(linesTheBridgeWrote);
+    theTrail().setLevel(null);
     linesTheBridgeWrote.stop();
 
   }
@@ -146,9 +151,16 @@ public class Camunda8CockpitBridgeTest {
 
   }
 
+  private static Logger theTrail() {
+
+    return (Logger) LoggerFactory.getLogger(DebugTrail.LOGGER_NAME);
+
+  }
+
   /**
    * @param level Which kind of line is meant
-   * @return What the bridge wrote at that level while this test ran
+   * @return What the bridge wrote at that level while this test ran, without the questions to the
+   *         cluster and their answers
    */
   private List<String> whatTheBridgeSaid(
       final Level level) {
@@ -157,6 +169,7 @@ public class Camunda8CockpitBridgeTest {
         .stream()
         .filter(event -> event.getLevel() == level)
         .map(ILoggingEvent::getFormattedMessage)
+        .filter(message -> !message.startsWith("CALLING_BPMS") && !message.startsWith("BPMS_"))
         .toList();
 
   }

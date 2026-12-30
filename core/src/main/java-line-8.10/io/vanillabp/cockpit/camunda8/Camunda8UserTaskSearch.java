@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.api.search.filter.UserTaskFilter;
 import io.camunda.client.api.search.response.UserTask;
+import io.vanillabp.camunda8.client.Camunda8Trail;
 
 /**
  * Searches the user tasks of several BPMN processes at once. This is the 8.10 variant.
@@ -34,7 +35,7 @@ final class Camunda8UserTaskSearch {
       final Consumer<UserTaskFilter> conditions) {
 
     final var ids = List.copyOf(scopedBpmnProcessIds);
-    return client
+    return Camunda8Trail.call(client
         .newUserTaskSearchRequest()
         .filter(filter -> {
           if (ids.size() == 1) {
@@ -43,9 +44,7 @@ final class Camunda8UserTaskSearch {
             filter.bpmnProcessId(property -> property.in(ids));
           }
           conditions.accept(filter);
-        })
-        .send()
-        .join()
+        }), "SearchUserTasks of BPMN processes {} with the id of the workflow aggregate", ids)
         .items();
 
   }
