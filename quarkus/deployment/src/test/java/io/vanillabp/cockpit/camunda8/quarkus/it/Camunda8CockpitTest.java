@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -35,11 +36,15 @@ import io.quarkus.test.QuarkusExtensionTest;
 import io.vanillabp.camunda8.client.Camunda8ClientFactoryRegistry;
 import io.vanillabp.camunda8.test.ClusterUnderTest;
 import io.vanillabp.cockpit.camunda8.Camunda8CockpitListeners;
+import io.vanillabp.cockpit.camunda8.Camunda8WorkflowStartMoments;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitBpmsBridge;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
 import io.vanillabp.cockpit.extension.test.support.CockpitServer;
+import io.vanillabp.integration.extension.spi.handler.ExtensionHandlers;
+import io.vanillabp.integration.extension.spi.resolver.TaskDeliveryLogResolver;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.transaction.UserTransaction;
 
@@ -203,6 +208,12 @@ public class Camunda8CockpitTest {
 
   @Inject
   List<BusinessCockpitBpmsBridge> bridges;
+
+  @Inject
+  Instance<TaskDeliveryLogResolver> deliveryLogs;
+
+  @Inject
+  Instance<ExtensionHandlers> handlers;
 
   @Inject
   UserTransaction transaction;
@@ -1108,6 +1119,25 @@ public class Camunda8CockpitTest {
     assertTrue(
         bridges.getFirst().prefilledWorkflowDetails(unknownWorkflow).isEmpty(),
         "a workflow the cluster does not hold was answered with values");
+
+  }
+
+  /** A workflow whose history the cluster removed is told by its age, if nothing started since. */
+  @Test
+  @DisplayName("VanillaBP's delivery log says when a workflow started")
+  public void theMomentOfTheStartIsRead() throws Exception {
+
+    final var before = Instant.now().minusSeconds(1);
+    final var started = aStartedWorkflow("Olga");
+    final var workflowId = idOf(
+        CockpitServer.awaitRequest("/workflow/created", "\"customer\":\"Olga\""), "workflowId");
+
+    final var startedAt = new Camunda8WorkflowStartMoments(deliveryLogs::get, handlers::get)
+        .startOf(
+            MODULE_ID, List.of(TestWorkflowService.BPMN_PROCESS_ID), String.valueOf(started.getId()), workflowId)
+        .orElseThrow();
+
+    assertTrue(startedAt.isAfter(before) && startedAt.isBefore(Instant.now().plusSeconds(1)), startedAt.toString());
 
   }
 

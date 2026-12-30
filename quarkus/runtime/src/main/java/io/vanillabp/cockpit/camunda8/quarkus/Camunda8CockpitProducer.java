@@ -19,10 +19,13 @@ import io.vanillabp.cockpit.camunda8.Camunda8CockpitWiring;
 import io.vanillabp.cockpit.camunda8.Camunda8CockpitWorkers;
 import io.vanillabp.cockpit.camunda8.Camunda8SuspensionCheck;
 import io.vanillabp.cockpit.camunda8.Camunda8SuspensionCheckInterval;
+import io.vanillabp.cockpit.camunda8.Camunda8WorkflowStartMoments;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitBpmsBridge;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
 import io.vanillabp.integration.extension.spi.ExtensionWiringService;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
+import io.vanillabp.integration.extension.spi.handler.ExtensionHandlers;
+import io.vanillabp.integration.extension.spi.resolver.TaskDeliveryLogResolver;
 import io.vanillabp.integration.extension.spi.settings.VanillaBpSettings;
 import io.vanillabp.integration.spi.IdentifierScoping;
 import io.vanillabp.integration.spi.workflowtask.WorkflowTaskClaims;
@@ -226,6 +229,8 @@ public class Camunda8CockpitProducer {
    * @param deployments What this extension read out of the models while wiring them
    * @param publisher The Business Cockpit extension, resolved when a task is read rather than
    *          now: the extension collects these bridges
+   * @param deliveryLogs VanillaBP's delivery logs, which know when a workflow started
+   * @param handlers VanillaBP's answer to which workflow aggregate a BPMN process has
    * @return One bridge per configured Camunda 8 adapter id
    */
   @Produces
@@ -237,14 +242,17 @@ public class Camunda8CockpitProducer {
       final WorkflowTaskClaims workflowTaskClaims,
       final WorkflowElection election,
       final Camunda8CockpitDeployments deployments,
-      final Instance<BusinessCockpitEventPublisher> publisher) {
+      final Instance<BusinessCockpitEventPublisher> publisher,
+      final Instance<TaskDeliveryLogResolver> deliveryLogs,
+      final Instance<ExtensionHandlers> handlers) {
 
+    final var startMoments = new Camunda8WorkflowStartMoments(deliveryLogs::get, handlers::get);
     return properties
         .adapterIdsOfType(Camunda8DeploymentService.ADAPTER_TYPE)
         .stream()
         .<BusinessCockpitBpmsBridge>map(
             adapterId -> new Camunda8CockpitBridge(
-                clients.of(adapterId), workflowTaskClaims, election, deployments, publisher::get))
+                clients.of(adapterId), workflowTaskClaims, election, deployments, publisher::get, startMoments))
         .toList();
 
   }

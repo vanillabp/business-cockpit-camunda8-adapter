@@ -8,10 +8,13 @@ import io.vanillabp.camunda8.deployment.Camunda8DeploymentService;
 import io.vanillabp.cockpit.camunda8.Camunda8Clients;
 import io.vanillabp.cockpit.camunda8.Camunda8CockpitBridge;
 import io.vanillabp.cockpit.camunda8.Camunda8CockpitDeployments;
+import io.vanillabp.cockpit.camunda8.Camunda8WorkflowStartMoments;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitBpmsBridge;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
 import io.vanillabp.integration.adapter.AdapterBeanRegistrarSupport;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
+import io.vanillabp.integration.extension.spi.handler.ExtensionHandlers;
+import io.vanillabp.integration.extension.spi.resolver.TaskDeliveryLogResolver;
 import io.vanillabp.integration.spi.workflowtask.WorkflowTaskClaims;
 
 /**
@@ -64,7 +67,11 @@ public class Camunda8CockpitBeanRegistrar implements BeanRegistrar {
                                 // asked for when a task is read: the extension collects the
                                 // bridges, so it cannot be there while they are built
                                 supplierContext
-                                    .beanProvider(BusinessCockpitEventPublisher.class)::getObject))));
+                                    .beanProvider(
+                                        BusinessCockpitEventPublisher.class)::getObject, new Camunda8WorkflowStartMoments(
+                                            supplierContext
+                                                .beanProvider(TaskDeliveryLogResolver.class)::getObject, supplierContext
+                                                    .beanProvider(ExtensionHandlers.class)::getObject)))));
 
   }
 

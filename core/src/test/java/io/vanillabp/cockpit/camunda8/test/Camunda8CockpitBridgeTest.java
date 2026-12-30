@@ -165,7 +165,7 @@ public class Camunda8CockpitBridgeTest {
 
     final var clients = new Camunda8Clients(clientFactories, null);
     return new Camunda8CockpitBridge(
-        clients.of("c8"), workflowTaskClaims, election, deployments, () -> publisher);
+        clients.of("c8"), workflowTaskClaims, election, deployments, () -> publisher, null);
 
   }
 
@@ -206,7 +206,7 @@ public class Camunda8CockpitBridgeTest {
     clearInvocations(search);
     final var clients = new Camunda8Clients(clientFactories, scoping);
     return new Camunda8CockpitBridge(
-        clients.of("c8"), workflowTaskClaims, election, deployments, () -> publisher);
+        clients.of("c8"), workflowTaskClaims, election, deployments, () -> publisher, null);
 
   }
 
@@ -231,7 +231,7 @@ public class Camunda8CockpitBridgeTest {
     clearInvocations(search);
     final var clients = new Camunda8Clients(clientFactories, scoping);
     return new Camunda8CockpitBridge(
-        clients.of("c8"), workflowTaskClaims, election, deployments, () -> publisher);
+        clients.of("c8"), workflowTaskClaims, election, deployments, () -> publisher, null);
 
   }
 

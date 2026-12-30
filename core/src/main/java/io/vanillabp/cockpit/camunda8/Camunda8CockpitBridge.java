@@ -1,5 +1,7 @@
 package io.vanillabp.cockpit.camunda8;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -54,7 +56,7 @@ import io.vanillabp.integration.spi.workflowtask.WorkflowTaskClaims;
  * <p>
  * <b>A record the storage holds none of.</b> That is silence and not an ending. The exporter which
  * writes the storage runs behind the engine. So a task or a case born a moment ago is missing from
- * a search just like one which ended, and nothing here can tell the two apart. An empty result
+ * a search just like one which ended, and a search alone cannot tell the two apart. An empty result
  * therefore travels on with a line in the log which names both readings, as decision 8 asks. No
  * caller may read the end of a task into it. An end reaches the cockpit through this extension's
  * own listeners.
@@ -85,12 +87,23 @@ import io.vanillabp.integration.spi.workflowtask.WorkflowTaskClaims;
  * <code>&#64;TaskParam</code>, or where the task sits in a multi-instance element, the bridge asks
  * the storage for them in a second request. See {@link #variablesOfTheTask}.
  * <p>
+ * <b>A record the cluster removed.</b> Camunda 8 removes the history of an ended workflow after a
+ * while. A record which was removed looks like one which is not written yet, but asking again never
+ * helps. {@link #whyTheWorkflowIsGone} and {@link #whyTheUserTaskIsGone} tell the two apart where they
+ * can, and the extension then ends the entry. See {@link Camunda8RemovedHistory}.
+ * <p>
  * One bridge serves one adapter id, because during a migration each cluster holds workflows of
  * its own and the cockpit addresses a workflow by the cluster holding it.
  */
 public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
 
   private static final Logger logger = LoggerFactory.getLogger(Camunda8CockpitBridge.class);
+
+  /**
+   * How far the searchable storage may run behind before this bridge draws a wrong conclusion on a
+   * cluster where nothing started since, see {@link #whyTheWorkflowIsGone}.
+   */
+  private static final Duration LONGEST_LAG_OF_THE_STORAGE = Duration.ofDays(1);
 
   private final Camunda8Clients.Cluster cluster;
 
@@ -101,6 +114,8 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
   private final Camunda8CockpitDeployments deployments;
 
   private final Supplier<BusinessCockpitEventPublisher> publisher;
+
+  private final Camunda8WorkflowStartMoments startMoments;
 
   /**
    * Creates the bridge through which the cockpit reads one cluster.
@@ -114,19 +129,23 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
    * @param publisher The Business Cockpit extension, asked which variables the details providers
    *          of a task read. It is asked for when a task is read and not now, because the
    *          extension is built from the bridges
+   * @param startMoments When a workflow started, asked only for a workflow the storage does not know
+   *          after ten minutes
    */
   public Camunda8CockpitBridge(
       final Camunda8Clients.Cluster cluster,
       final WorkflowTaskClaims workflowTaskClaims,
       final WorkflowElection election,
       final Camunda8CockpitDeployments deployments,
-      final Supplier<BusinessCockpitEventPublisher> publisher) {
+      final Supplier<BusinessCockpitEventPublisher> publisher,
+      final Camunda8WorkflowStartMoments startMoments) {
 
     this.cluster = cluster;
     this.workflowTaskClaims = workflowTaskClaims;
     this.election = election;
     this.deployments = deployments;
     this.publisher = publisher;
+    this.startMoments = startMoments;
 
   }
 
@@ -408,7 +427,7 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
 
     logger
         .debug(
-            "Camunda8[{}]: the cluster's searchable storage holds no record of {} yet. Either the exporter which writes that storage has not caught up with it, or there is no such record. The Business Cockpit asks again a little later.",
+            "Camunda8[{}]: the cluster's searchable storage holds no record of {} yet. Either the exporter which writes that storage has not caught up with it, or there is no such record any more. The Business Cockpit asks again a little later.",
             adapterId(), what, notFound);
 
   }
@@ -505,6 +524,87 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
   public boolean reportsAChangedUserTaskRightAway() {
 
     return false;
+
+  }
+
+  /**
+   * A workflow is gone if VanillaBP wrote down its key and one of these holds.
+   * <ul>
+   * <li>The exporter is past the key and the storage holds no such workflow. This is certain, see
+   * {@link Camunda8RemovedHistory}.</li>
+   * <li>The wait is over, the workflow started more than a day ago, and the storage still holds no
+   * such workflow. This serves a cluster where nothing started since, which gives the first check
+   * nothing to compare with. It is wrong only if the storage runs more than a day behind.</li>
+   * </ul>
+   * Without a note of the start nobody knows whether the aggregate ever had a workflow. So that is
+   * no answer, and the entry is blocked in the end.
+   */
+  @Override
+  public Optional<String> whyTheWorkflowIsGone(
+      final String workflowModuleId,
+      final String bpmnProcessId,
+      final String workflowAggregateId,
+      final boolean theWaitIsOver) {
+
+    final var key = startedByVanillaBp(workflowModuleId, bpmnProcessId, workflowAggregateId)
+        .map(WorkflowStart::workflowId)
+        .flatMap(this::workflowKeyOf);
+    if (key.isEmpty()) {
+      return Optional.empty();
+    }
+    final var history = new Camunda8RemovedHistory(cluster.client());
+    if (history.removedTheWorkflow(key.get())) {
+      return Optional
+          .of(
+              "Camunda 8 holds no record of workflow '%s', but it holds one which started later, so it removed the history of the workflow after its end"
+                  .formatted(key.get()));
+    }
+    if (!theWaitIsOver) {
+      return Optional.empty();
+    }
+    return startMoments
+        .startOf(
+            workflowModuleId, processesOfTheCase(workflowModuleId, bpmnProcessId).values(), workflowAggregateId,
+            String.valueOf(key.get()))
+        .filter(startedAt -> startedAt.isBefore(Instant.now().minus(LONGEST_LAG_OF_THE_STORAGE)))
+        .filter(startedAt -> !history.holdsTheWorkflow(key.get()))
+        .map(
+            startedAt -> "Camunda 8 holds no record of workflow '%s', which started at %s and so more than a day ago, so it removed the history of the workflow after its end"
+                .formatted(key.get(), startedAt));
+
+  }
+
+  /**
+   * A user task is gone if the exporter is past its key and the storage holds no such task. How long
+   * ago its workflow started says nothing here, because the task may have been created a moment ago.
+   * <p>
+   * The storage removes the history of a workflow as a whole. So where VanillaBP or the entry names
+   * the workflow of the task, that one has to be gone as well. If it is there, the id names no task
+   * of this case, and somebody has to look at that.
+   */
+  @Override
+  public Optional<String> whyTheUserTaskIsGone(
+      final UserTaskReference userTask) {
+
+    final var key = userTaskKeyOf(userTask.userTaskId());
+    if (key.isEmpty()) {
+      return Optional.empty();
+    }
+    final var workflowKey = Optional
+        .ofNullable(userTask.workflowId())
+        .or(
+            () -> startedByVanillaBp(
+                userTask.workflowModuleId(), userTask.bpmnProcessId(), userTask.workflowAggregateId())
+                .map(WorkflowStart::workflowId))
+        .flatMap(this::workflowKeyOf);
+    final var history = new Camunda8RemovedHistory(cluster.client());
+    if (!history.removedTheUserTask(key.get()) || workflowKey.map(history::holdsTheWorkflow).orElse(false)) {
+      return Optional.empty();
+    }
+    return Optional
+        .of(
+            "Camunda 8 holds no record of user task '%s', but it holds a workflow which started later, so it removed the history of the task with that of its workflow"
+                .formatted(key.get()));
 
   }
 
