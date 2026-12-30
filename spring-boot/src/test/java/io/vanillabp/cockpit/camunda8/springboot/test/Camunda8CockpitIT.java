@@ -166,6 +166,12 @@ public class Camunda8CockpitIT {
   private OwnCaseAggregateRepository ownCaseAggregates;
 
   @Autowired
+  private TwinCallerWorkflowService twinCallerService;
+
+  @Autowired
+  private TwinCalledWorkflowService twinCalledService;
+
+  @Autowired
   private WaitingWorkflowService waitingWorkflowService;
 
   @Autowired
@@ -916,6 +922,70 @@ public class Camunda8CockpitIT {
             .count(),
         "one call, one case: "
             + CockpitServer.received().stream().map(CockpitServer.Request::path).toList());
+
+  }
+
+  @Test
+  @DisplayName("Two cases of which one calls the other stay two cases, although both have the same number")
+  public void twoCasesWithTheSameNumber() {
+
+    final var number = "4711";
+    transactions
+        .executeWithoutResult(status -> {
+          final var aggregate = new TwinCallerAggregate();
+          aggregate.setId(number);
+          twinCallerService.processes().startWorkflow(aggregate);
+        });
+
+    final var ofTheCaller = "\"twin\":\"caller-%s\"".formatted(number);
+    final var ofTheCalled = "\"twin\":\"called-%s\"".formatted(number);
+    final var callerId = idOf(CockpitServer.awaitRequest("/workflow/created", ofTheCaller), "workflowId");
+    final var calledId = idOf(CockpitServer.awaitRequest("/workflow/created", ofTheCalled), "workflowId");
+    assertNotEquals(callerId, calledId);
+    assertEquals(1, twinCalledService.casesBuilt(), "the application was asked to build the called case");
+
+    // the task of the called case is no step of the calling one
+    final var taskOfTheCalled = CockpitServer.awaitRequest("/usertask/created", ofTheCalled);
+    assertEquals(calledId, idOf(taskOfTheCalled, "workflowId"), taskOfTheCalled.body());
+
+    // a search names the process next to the number, so each case finds itself only
+    assertEquals(List.of(callerId), casesOf(TwinCallerWorkflowService.BPMN_PROCESS_ID, number));
+    assertEquals(List.of(calledId), casesOf(TwinCalledWorkflowService.BPMN_PROCESS_ID, number));
+    final var taskId = idOf(taskOfTheCalled, "userTaskId");
+    awaitValue(
+        () -> bridge
+            .userTasksOfAggregate(MODULE_ID, TwinCalledWorkflowService.BPMN_PROCESS_ID, number, List.of())
+            .stream()
+            .filter(task -> taskId.equals(task.userTaskId()))
+            .findFirst()
+            .orElse(null),
+        "the task of the called case in the storage");
+    assertEquals(
+        List.of(),
+        bridge.userTasksOfAggregate(MODULE_ID, TwinCallerWorkflowService.BPMN_PROCESS_ID, number, List.of()));
+
+    // the called case ends and hands its variables back. The calling one is still itself
+    client().newCompleteUserTaskCommand(Long.parseLong(taskId)).send().join();
+    CockpitServer.awaitRequest("/workflow/%s/completed".formatted(calledId), ofTheCalled);
+    final var taskOfTheCaller = CockpitServer.awaitRequest("/usertask/created", ofTheCaller);
+    assertEquals(callerId, idOf(taskOfTheCaller, "workflowId"), taskOfTheCaller.body());
+    client()
+        .newCompleteUserTaskCommand(Long.parseLong(idOf(taskOfTheCaller, "userTaskId")))
+        .send()
+        .join();
+    CockpitServer.awaitRequest("/workflow/%s/completed".formatted(callerId), ofTheCaller);
+
+  }
+
+  private List<String> casesOf(
+      final String bpmnProcessId,
+      final String workflowAggregateId) {
+
+    return bridge
+        .workflowsOfAggregate(MODULE_ID, bpmnProcessId, workflowAggregateId)
+        .stream()
+        .map(WorkflowReference::workflowId)
+        .toList();
 
   }
 

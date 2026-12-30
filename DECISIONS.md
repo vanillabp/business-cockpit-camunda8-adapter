@@ -520,7 +520,7 @@ then answers for a job somebody else holds.
 It is asked for through `Camunda8Workers.leaseTheActivations` of the VanillaBP Camunda 8 adapter,
 the same entry point the worker options come from. That method decides, and this extension does
 not: it knows whether the client of its release line has a lease at all, and it reads
-`vanillabp.adapters.<id>.job-lease` of that adapter id. A copy of either rule here would be a
+`job-lease` as the adapter resolves it for the workflow module. A copy of either rule here would be a
 second opinion about the same job type.
 
 There is no key of the cockpit's own, and there must not be one. A lease is a property of a job
@@ -529,7 +529,8 @@ each other: once a job went to a worker with a lease, a worker without one never
 again, and no command takes the lease off it. The job types of this extension are built from the
 identifiers the cluster knows, and they carry no adapter id. So a second application which deployed
 the same models under the same prefix and the same tenant subscribes to exactly these types. One
-value per cluster is the only answer which cannot starve anybody. See decision 36 in the
+value per workflow module, the same in every application which deploys its models, is the only
+answer which cannot starve anybody. See decision 36 in the
 DECISIONS.md of camunda-community-hub/vanillabp-camunda8-adapter.
 
 #### One worker is both runs

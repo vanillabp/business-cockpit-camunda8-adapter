@@ -6,6 +6,7 @@ Camunda8
 # name them because this extension calls them. The check cannot find them here, so each of them
 # is listed.
 !Camunda8CancelListeners
+!Camunda8ClientFactory
 !Camunda8FetchVariables
 !Camunda8ListenerJobs
 !Camunda8MultiInstance

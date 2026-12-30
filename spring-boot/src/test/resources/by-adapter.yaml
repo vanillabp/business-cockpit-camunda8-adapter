@@ -68,6 +68,16 @@ vanillabp:
           tasks:
             Review:
               implemented-externally: true
+        TwinCallerProcess:
+          allow-full-sync-with-bpms: true
+          tasks:
+            TwinFinish:
+              implemented-externally: true
+        TwinCalledProcess:
+          allow-full-sync-with-bpms: true
+          tasks:
+            TwinCheck:
+              implemented-externally: true
         UnclaimedProcess:
           implemented-externally: true
       cockpit:

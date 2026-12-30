@@ -98,9 +98,9 @@
          version once that version is released. A build without a profile is the current GA line
          and reads that line's adapter. See decision 35 in the repository's DECISIONS.md. -->
     <camunda8-adapter.version>${camunda8-adapter.version.line-8.10}</camunda8-adapter.version>
-    <camunda8-adapter.version.line-8.8>2.0.1-8.8</camunda8-adapter.version.line-8.8>
-    <camunda8-adapter.version.line-8.9>2.0.1-8.9</camunda8-adapter.version.line-8.9>
-    <camunda8-adapter.version.line-8.10>2.0.1-8.10</camunda8-adapter.version.line-8.10>
+    <camunda8-adapter.version.line-8.8>2.0.2-8.8-SNAPSHOT</camunda8-adapter.version.line-8.8>
+    <camunda8-adapter.version.line-8.9>2.0.2-8.9-SNAPSHOT</camunda8-adapter.version.line-8.9>
+    <camunda8-adapter.version.line-8.10>2.0.2-8.10-SNAPSHOT</camunda8-adapter.version.line-8.10>
     <!-- The test tags the line of this build leaves out, read by surefire and by failsafe
          below. It is a property and not a setting inside a line profile because a build
          without a profile IS the current GA line: a profile would leave the tags in for

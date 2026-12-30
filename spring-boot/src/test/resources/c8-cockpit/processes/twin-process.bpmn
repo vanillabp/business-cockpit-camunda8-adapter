@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" id="TwinDefinitions" targetNamespace="http://vanillabp.io/businesscockpit/camunda8">
+  <!--
+    A case which calls another case. Both aggregates name their id attribute 'id', and the test
+    gives both the same number. The call activity has the default mapping of the cluster, so all
+    variables travel down and back. After the call the calling case has a task of its own, so a
+    test sees whether it still is the case it was.
+  -->
+  <bpmn:process id="TwinCallerProcess" isExecutable="true">
+    <bpmn:startEvent id="TwinCallerStart" />
+    <bpmn:sequenceFlow id="ToTwin" sourceRef="TwinCallerStart" targetRef="CallTwin" />
+    <bpmn:callActivity id="CallTwin" name="Open the other case">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="TwinCalledProcess" />
+      </bpmn:extensionElements>
+    </bpmn:callActivity>
+    <bpmn:sequenceFlow id="FromTwin" sourceRef="CallTwin" targetRef="TwinFinish" />
+    <bpmn:userTask id="TwinFinish" name="Finish the calling case">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition externalReference="twinFinish" />
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="ToTwinCallerEnd" sourceRef="TwinFinish" targetRef="TwinCallerEnd" />
+    <bpmn:endEvent id="TwinCallerEnd" />
+  </bpmn:process>
+  <bpmn:process id="TwinCalledProcess" isExecutable="true">
+    <bpmn:startEvent id="TwinCalledStart" />
+    <bpmn:sequenceFlow id="ToTwinCheck" sourceRef="TwinCalledStart" targetRef="TwinCheck" />
+    <bpmn:userTask id="TwinCheck" name="Check the called case">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition externalReference="twinCheck" />
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="ToTwinCalledEnd" sourceRef="TwinCheck" targetRef="TwinCalledEnd" />
+    <bpmn:endEvent id="TwinCalledEnd" />
+  </bpmn:process>
+</bpmn:definitions>

@@ -5,13 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import io.vanillabp.camunda8.client.Camunda8ConfigurationKeys;
 import io.vanillabp.camunda8.deployment.Camunda8DeploymentService;
 import io.vanillabp.cockpit.extension.config.ConfigurationKeyCheck;
+import io.vanillabp.integration.adapter.migration.config.KeysBelowAdapterIds;
+import io.vanillabp.integration.adapter.spi.AdapterConfigurationKeys;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -76,6 +80,29 @@ public class Camunda8CockpitKeysTest {
         message);
     assertTrue(message.contains(Camunda8SuspensionCheckInterval.keyOf("<adapter-id>")
         + ": PT1H"), message);
+
+  }
+
+  @Test
+  @DisplayName("The platform's check of the keys below an adapter id leaves the keys of the cockpit alone")
+  public void thePlatformLeavesTheKeysOfTheCockpitAlone() {
+
+    // the check refuses a key which another adapter type names. No adapter names a key of the
+    // cockpit, whatever type the id has
+    final var otherType = AdapterConfigurationKeys
+        .of("another-type", AdapterConfigurationKeys.atEveryLevel("tenant-id", "only-there"));
+    for (final var adapterId : List.of("c8", "other")) {
+      assertTrue(
+          KeysBelowAdapterIds
+              .refusal(
+                  Map.of("c8", Camunda8DeploymentService.ADAPTER_TYPE, "other", "another-type"),
+                  List.of(Camunda8ConfigurationKeys.ofThisAdapter(), otherType),
+                  List
+                      .of(KeysBelowAdapterIds.WrittenKey
+                          .of(Camunda8SuspensionCheckInterval.keyOf(adapterId), () -> null)))
+              .isEmpty(),
+          adapterId);
+    }
 
   }
 

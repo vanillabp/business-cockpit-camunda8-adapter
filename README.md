@@ -123,8 +123,12 @@ reads back is documented for users in the
 The extension reads one configuration key of its own,
 `vanillabp.adapters.<id>.cockpit.suspension-check-interval`, see
 [A suspended workflow](#a-suspended-workflow). Everything else it needs comes from a key of the
-Camunda 8 adapter: the lock of its workers is the adapter's `job-timeout`, which the adapter's
-client factory resolves (`Camunda8ClientFactory#getJobTimeoutResolver`), and line 8.8 waits for
+Camunda 8 adapter. Its workers are set up as the adapter is told for the workflow module: the lock is
+the adapter's `job-timeout` (`Camunda8ClientFactory#getJobTimeoutResolver`), and the other settings,
+such as `max-jobs-active`, `job-lease` and `name`, come from
+`Camunda8ClientFactory#getWorkerSettingsResolver`. A value written for a workflow or a task does not
+reach them, because it is about a method of the application. The adapter opens the workers and counts
+them against the connection pool and the shutdown grace. Line 8.8 waits for
 the cluster as long as the adapter's `workflow-visibility-timeout` says. The Camunda 8 adapter's
 Spring Boot jar describes those keys, and the keys below `vanillabp.cockpit` belong to the
 cockpit's `extensions-commons`, and its Spring Boot jar describes them.
@@ -136,7 +140,8 @@ wrong value gets the same message on both. A `cockpit` section at an adapter id 
 ends the start, because nobody would read it. The core announces the key to `extensions-commons`
 (`Camunda8CockpitKeys`, named in `META-INF/services` of the core jar). So the neutral half refuses
 the key at a workflow module, a workflow or a task, and a typo of it, with a message which names
-the key at the adapter. This extension reads none of the Camunda 8 adapter's keys itself. The Spring Boot jar ships no configuration metadata
+the key at the adapter. The platform's own check of the keys below an adapter id leaves this key
+alone, because it refuses only what another adapter type names. This extension reads none of the Camunda 8 adapter's keys itself. The Spring Boot jar ships no configuration metadata
 for the key. The metadata format has no way to describe a key below a map entry such as an adapter
 id, so an IDE does not offer it. The wiki page about configuration describes it.
 
