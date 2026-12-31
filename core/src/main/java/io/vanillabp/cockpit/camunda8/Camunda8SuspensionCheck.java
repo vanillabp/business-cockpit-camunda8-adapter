@@ -31,6 +31,9 @@ import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
+import io.vanillabp.integration.spi.observability.DebugTrail;
+import io.vanillabp.integration.spi.observability.LogContext;
 
 /**
  * Finds out which process instances somebody suspended or resumed, and tells the cockpit.
@@ -97,6 +100,9 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
    */
   static final Duration FIRST_RUN_AFTER = Duration.ofMinutes(1);
 
+  /** What the logging context calls a run. No outbox entry has this name. */
+  private static final String ACTION = "businesscockpit:CHECK_SUSPENSIONS";
+
   /**
    * The processes one search asks about: one adapter id and one tenant.
    *
@@ -155,6 +161,9 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
 
   /** Taken by a run, so two runs never compare against the same set. */
   private final Object oneRunAtATime = new Object();
+
+  /** Where the audit log could not be read, so the warning about it comes once and not every hour. */
+  private final Set<Scope> withoutTheAuditLog = new HashSet<>();
 
   private ScheduledExecutorService scheduler;
 
@@ -315,12 +324,18 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
       final String aggregateId) {
 
     synchronized (oneRunAtATime) {
-      try {
+      try (var ignored = LogContext
+          .open(ACTION, workflowModuleId, null, aggregateId)
+          .with(LogContext.ADAPTER, adapterId)
+          .with(LogContext.WORKFLOW_ID, String.valueOf(processInstanceKey))) {
+        DebugTrail
+            .step(Camunda8CockpitStep.SUSPENSION_FOUND_BY_ADAPTER, "the cluster refused a command about the workflow");
         final var scope = new Scope(adapterId, clients.of(adapterId).scope().tenantIdOf(workflowModuleId));
         final var before = suspendedBefore.get(scope);
         if ((before != null) && before.containsKey(processInstanceKey)) {
           // reported already, by a run or by an earlier refusal. An outbox entry which waits
           // ends up here every 30 seconds
+          DebugTrail.step(CockpitStep.REPORT_SKIPPED, "the suspension was reported before");
           return;
         }
         final var processes = processesToAskAbout(adapterId).getOrDefault(scope.tenantId(), Map.of());
@@ -328,6 +343,10 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
         final var instance = cluster.instancesOf(scope.tenantId(), Set.of(processInstanceKey)).get(processInstanceKey);
         if ((instance == null) || (instance.state() != State.SUSPENDED)) {
           // resumed meanwhile, or the storage does not show it yet. The next run decides
+          DebugTrail
+              .step(
+                  CockpitStep.REPORT_SKIPPED,
+                  "the storage does not show the workflow as suspended. The next check decides");
           return;
         }
         final var changes = new LinkedHashMap<Long, Change>();
@@ -410,8 +429,12 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
           .forEach((
               tenantId,
               processes) -> {
-            try {
+            try (var ignored = LogContext.open(ACTION, null, null, null).with(LogContext.ADAPTER, adapterId)) {
+              DebugTrail
+                  .step(
+                      Camunda8CockpitStep.SUSPENSION_CHECK_STARTED, "tenant '{}'", tenantId);
               check(new Scope(adapterId, tenantId), processes);
+              DebugTrail.step(Camunda8CockpitStep.SUSPENSION_CHECK_DONE, "tenant '{}'", tenantId);
             } catch (final RuntimeException e) {
               // the set of the run before stays as it was, so the next run finds the same
               // changes again
@@ -504,10 +527,10 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
     if (!changes.isEmpty()) {
       report(scope, processes, cluster, changes, Map.of());
     } else {
-      logger
-          .debug(
-              "Camunda8[{}]: the Business Cockpit found no workflow of tenant '{}' suspended or resumed since the last check ({} suspended)",
-              scope.adapterId(), scope.tenantId(), now.size());
+      DebugTrail
+          .step(
+              CockpitStep.REPORT_SKIPPED,
+              "no workflow was suspended or resumed since the last check, and {} are suspended", now.size());
     }
     // only once everything was reported. A failure leaves the set of the run before, so the next
     // run reports the same changes
@@ -546,8 +569,6 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
             .computeIfAbsent(task.processInstanceKey(), key -> new ArrayList<>())
             .add(task));
 
-    var suspended = 0;
-    var resumed = 0;
     for (final var change : changes.values()) {
       final var instance = change.instance();
       final var wired = processes.get(instance.scopedBpmnProcessId());
@@ -582,21 +603,25 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
           .formatted(change.suspended()
               ? "suspended"
               : "activated", instance.processInstanceKey(), at.toInstant().toEpochMilli());
+      try (var ignored = LogContext
+          .open(ACTION, wired.workflowModuleId(), wired.bpmnProcessId(), aggregateId)
+          .with(LogContext.ADAPTER, scope.adapterId())
+          .with(LogContext.WORKFLOW_ID, String.valueOf(instance.processInstanceKey()))) {
+        DebugTrail
+            .step(
+                change.suspended()
+                    ? Camunda8CockpitStep.SUSPENSION_FOUND
+                    : Camunda8CockpitStep.RESUMPTION_FOUND,
+                "event '{}', with {} open user task(s)", eventId, tasksByInstance
+                    .getOrDefault(instance.processInstanceKey(), List.of())
+                    .size());
+      }
       reportTheWorkflow(scope, wired, instance, aggregateId, change.suspended(), eventId, at, by);
       tasksByInstance
           .getOrDefault(instance.processInstanceKey(), List.of())
           .forEach(
               task -> reportTheTask(scope, processes, wired, task, aggregateId, change.suspended(), eventId, at, by));
-      if (change.suspended()) {
-        suspended++;
-      } else {
-        resumed++;
-      }
     }
-    logger
-        .info(
-            "Camunda8[{}]: the Business Cockpit found {} workflow(s) of tenant '{}' suspended and {} resumed since the last check, and reported them with their open user tasks",
-            scope.adapterId(), suspended, scope.tenantId(), resumed);
 
   }
 
@@ -605,6 +630,9 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
    * permission to read it, and a cluster may keep none. Neither may stop the check, because the
    * set of suspended instances is what it rests on. The audit log only adds who did it and when a
    * resumption happened.
+   * <p>
+   * Somebody has to give the client the permission, so the first failure is a warning. It comes once
+   * per tenant, until the audit log was read again.
    */
   private <T> T fromTheAuditLog(
       final Scope scope,
@@ -612,10 +640,16 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
       final T nothing) {
 
     try {
-      return question.get();
+      final var answer = question.get();
+      withoutTheAuditLog.remove(scope);
+      return answer;
     } catch (final RuntimeException e) {
+      if (!withoutTheAuditLog.add(scope)) {
+        // said already, and the adapter writes each refusal into the trail
+        return nothing;
+      }
       logger
-          .info(
+          .warn(
               "Camunda8[{}]: the Business Cockpit could not read the audit log of tenant '{}', so it names nobody as the person who suspended or resumed a workflow, and a resumption carries the time of the check. Allow the client of this adapter to read the audit log to change that",
               scope.adapterId(), scope.tenantId(), e);
       return nothing;

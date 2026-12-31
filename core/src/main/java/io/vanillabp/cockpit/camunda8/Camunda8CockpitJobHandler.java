@@ -3,6 +3,7 @@ package io.vanillabp.cockpit.camunda8;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -17,6 +18,7 @@ import io.vanillabp.camunda8.wiring.Camunda8CancelListeners;
 import io.vanillabp.camunda8.wiring.Camunda8ListenerJobs;
 import io.vanillabp.camunda8.wiring.Camunda8MultiInstance;
 import io.vanillabp.cockpit.camunda8.Camunda8CockpitDeployments.WiredListener;
+import io.vanillabp.cockpit.extension.outbox.BusinessCockpitOperations;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
 import io.vanillabp.cockpit.extension.spi.EventTransaction;
 import io.vanillabp.cockpit.extension.spi.UserTaskDetailsPrefill;
@@ -25,7 +27,10 @@ import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowDetailsPrefill;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
 import io.vanillabp.integration.extension.spi.handler.HandlerMultiInstance;
+import io.vanillabp.integration.spi.observability.DebugTrail;
+import io.vanillabp.integration.spi.observability.LogContext;
 
 /**
  * What one listener job of one Camunda 8 cluster means to the Business Cockpit.
@@ -117,6 +122,33 @@ public class Camunda8CockpitJobHandler implements JobHandler {
       final JobClient client,
       final ActivatedJob job) {
 
+    final var wired = deployments
+        .listenerOf(adapterId(), workflowModuleId, job.getBpmnProcessId(), job.getType());
+    try (var ignored = LogContext
+        .open(
+            job.getKind() == JobKind.TASK_LISTENER
+                ? BusinessCockpitOperations.PUBLISH_USER_TASK_EVENT
+                : BusinessCockpitOperations.PUBLISH_WORKFLOW_EVENT,
+            workflowModuleId,
+            wired.map(WiredListener::bpmnProcessId).orElse(null),
+            null)
+        .with(LogContext.ADAPTER, adapterId())
+        .with(LogContext.WORKFLOW_ID, String.valueOf(job.getProcessInstanceKey()))
+        .with(LogContext.DELIVERY_ID, String.valueOf(job.getKey()))) {
+      answer(client, job, wired);
+    }
+
+  }
+
+  /**
+   * Reports the event of one job and answers the cluster. The adapter does the talking, so it also
+   * writes into the trail that the job arrived, how it was answered and what the cluster said.
+   */
+  private void answer(
+      final JobClient client,
+      final ActivatedJob job,
+      final Optional<WiredListener> wired) {
+
     Camunda8ListenerJobs
         .completeOrFail(
             adapterId(),
@@ -135,7 +167,7 @@ public class Camunda8CockpitJobHandler implements JobHandler {
             // DECISIONS.md
             () -> Camunda8ListenerJobs.Failure.NO_RETRIES_LEFT,
             () -> {
-              report(job);
+              report(job, wired);
               // the completion carries no variables: this listener observes a transition and
               // changes nothing about the workflow, and a task listener completed with a
               // payload is refused by the cluster
@@ -157,10 +189,9 @@ public class Camunda8CockpitJobHandler implements JobHandler {
    * Writes the outbox entry of one job, or says why there is nothing to report.
    */
   private void report(
-      final ActivatedJob job) {
+      final ActivatedJob job,
+      final Optional<WiredListener> wired) {
 
-    final var wired = deployments
-        .listenerOf(adapterId(), workflowModuleId, job.getBpmnProcessId(), job.getType());
     if (wired.isEmpty()) {
       // a job type of this extension which this workflow module did not wire. One reading is
       // that another application deployed a model of its own under the same identifiers, and
@@ -172,6 +203,7 @@ public class Camunda8CockpitJobHandler implements JobHandler {
           .warn(
               "Camunda8[{}]: the Business Cockpit does not report job '{}' of type '{}' for BPMN process '{}': workflow module '{}' wired no listener of that type for that process. The job is completed. Where that process is one of this application's, its deployed model carries a listener this version no longer adds",
               adapterId(), job.getKey(), job.getType(), job.getBpmnProcessId(), workflowModuleId);
+      DebugTrail.step(CockpitStep.REPORT_SKIPPED, "the workflow module wired no such listener");
       return;
     }
     final var listener = wired.get();
@@ -189,6 +221,7 @@ public class Camunda8CockpitJobHandler implements JobHandler {
                   job.getKey(), job.getType(), listener.bpmnProcessId(), workflowModuleId,
                   listener.aggregateIdName()));
     }
+    LogContext.add(LogContext.WORKFLOW_AGGREGATE_ID, String.valueOf(workflowAggregateId));
 
     if (job.getKind() == JobKind.TASK_LISTENER) {
       reportUserTask(job, listener, String.valueOf(workflowAggregateId));
@@ -232,7 +265,7 @@ public class Camunda8CockpitJobHandler implements JobHandler {
         adapterId(), workflowModuleId, listener.bpmnProcessId(), processVersionOf(
             job), workflowAggregateId, workflowIdOf(
                 job), userTaskKey, taskDefinition, job.getElementId());
-    final var written = cluster
+    cluster
         .eventBeingReported()
         .whileReportingTheUserTask(
             userTaskKey,
@@ -246,15 +279,6 @@ public class Camunda8CockpitJobHandler implements JobHandler {
                     // records about that transition is written by the exporter afterwards
                     kind, String.valueOf(job.getKey()), OffsetDateTime.now(),
                     EventTransaction.NEW));
-    if (!written) {
-      logger
-          .debug(
-              "Camunda8[{}]: the {} of user task '{}' (workflow aggregate '{}' of BPMN process '{}') {}",
-              adapterId(), kind, userTaskKey, workflowAggregateId, listener.bpmnProcessId(),
-              publisher.get().reportsUserTasks()
-                  ? "produced no outbox entry: either there was nothing to say about that task and the report was dropped, or an entry of the same key is still waiting and the store kept it. Whichever it was is logged where it happened"
-                  : "was not reported: this application reports no user tasks");
-    }
 
   }
 
@@ -268,10 +292,9 @@ public class Camunda8CockpitJobHandler implements JobHandler {
     // its own. See decision 3 in the repository's DECISIONS.md
     final var theCase = caseOf(job);
     if (!theCase.equals(job.getProcessInstanceKey())) {
-      logger
-          .debug(
-              "Camunda8[{}]: not reporting the {} of process instance {}: it is a called process of workflow {}, which is the business case",
-              adapterId(), job.getListenerEventType(), job.getProcessInstanceKey(), theCase);
+      DebugTrail
+          .step(CockpitStep.REPORT_SKIPPED, "the process instance is a step of workflow '{}', which is the case",
+              theCase);
       return;
     }
 
@@ -279,7 +302,7 @@ public class Camunda8CockpitJobHandler implements JobHandler {
     final var workflow = new WorkflowReference(
         adapterId(), workflowModuleId, listener.bpmnProcessId(), processVersionOf(
             job), workflowAggregateId, String.valueOf(theCase));
-    final var written = cluster
+    cluster
         .eventBeingReported()
         .whileReportingTheWorkflow(
             workflow.workflowId(),
@@ -291,15 +314,6 @@ public class Camunda8CockpitJobHandler implements JobHandler {
                     // the worker's clock, for the reason given where a user task is reported
                     kind, String.valueOf(job.getKey()), OffsetDateTime.now(),
                     EventTransaction.NEW));
-    if (!written) {
-      logger
-          .debug(
-              "Camunda8[{}]: the {} of workflow '{}' (workflow aggregate '{}' of BPMN process '{}') {}",
-              adapterId(), kind, theCase, workflowAggregateId,
-              listener.bpmnProcessId(), publisher.get().reportsWorkflows()
-                  ? "produced no outbox entry: either there was nothing to say about that workflow and the report was dropped, or an entry of the same key is still waiting and the store kept it. Whichever it was is logged where it happened"
-                  : "was not reported: this application reports no workflows");
-    }
 
   }
 

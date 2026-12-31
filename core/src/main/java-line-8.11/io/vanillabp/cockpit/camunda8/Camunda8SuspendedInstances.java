@@ -22,6 +22,7 @@ import io.camunda.client.api.search.page.AnyPage;
 import io.camunda.client.api.search.response.AuditLogResult;
 import io.camunda.client.api.search.response.ProcessInstance;
 import io.camunda.client.api.search.response.SearchResponse;
+import io.vanillabp.camunda8.client.Camunda8Trail;
 
 /**
  * What a cluster of the 8.11 line says about suspended process instances. This is the 8.11
@@ -69,7 +70,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
     final var ids = List.copyOf(scopedBpmnProcessIds);
     final var found = new LinkedHashMap<Long, Instance>();
     allPages(
-        page -> cluster
+        page -> Camunda8Trail.call(cluster
             .client()
             .newProcessInstanceSearchRequest()
             .filter(filter -> {
@@ -79,9 +80,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
                 filter.tenantId(tenantId);
               }
             })
-            .page(page)
-            .send()
-            .join())
+            .page(page), "SearchProcessInstances of BPMN processes {} which are suspended", ids))
         .forEach(instance -> found.put(instance.getProcessInstanceKey(), instanceOf(instance)));
     return found;
 
@@ -95,7 +94,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
     final var found = new LinkedHashMap<Long, Instance>();
     for (final var keys : inParts(processInstanceKeys)) {
       allPages(
-          page -> cluster
+          page -> Camunda8Trail.call(cluster
               .client()
               .newProcessInstanceSearchRequest()
               .filter(filter -> {
@@ -104,9 +103,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
                   filter.tenantId(tenantId);
                 }
               })
-              .page(page)
-              .send()
-              .join())
+              .page(page), "SearchProcessInstances for the state of {} process instance(s)", keys.size()))
           .forEach(instance -> found.put(instance.getProcessInstanceKey(), instanceOf(instance)));
     }
     return found;
@@ -121,7 +118,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
     final var found = new ArrayList<OpenUserTask>();
     for (final var keys : inParts(processInstanceKeys)) {
       allPages(
-          page -> cluster
+          page -> Camunda8Trail.call(cluster
               .client()
               .newUserTaskSearchRequest()
               .filter(filter -> {
@@ -131,9 +128,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
                   filter.tenantId(tenantId);
                 }
               })
-              .page(page)
-              .send()
-              .join())
+              .page(page), "SearchUserTasks for the open ones of {} process instance(s)", keys.size()))
           .forEach(
               task -> found
                   .add(
@@ -158,7 +153,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
     final var found = new HashMap<Long, Map<String, String>>();
     for (final var keys : inParts(processInstanceKeys)) {
       allPages(
-          page -> cluster
+          page -> Camunda8Trail.call(cluster
               .client()
               .newVariableSearchRequest()
               .filter(filter -> {
@@ -168,9 +163,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
                   filter.tenantId(tenantId);
                 }
               })
-              .page(page)
-              .send()
-              .join())
+              .page(page), "SearchVariables {} of {} process instance(s)", wanted, keys.size()))
           .stream()
           // a variable of the instance itself and not one of an element inside it, which may
           // carry the same name
@@ -193,7 +186,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
     for (final var keys : inParts(processInstanceKeys)) {
       final var asText = keys.stream().map(String::valueOf).toList();
       allPages(
-          page -> cluster
+          page -> Camunda8Trail.call(cluster
               .client()
               .newAuditLogSearchRequest()
               .filter(filter -> {
@@ -201,9 +194,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
                 suspensionsOnly(filter, tenantId);
               })
               .sort(sort -> sort.timestamp().asc())
-              .page(page)
-              .send()
-              .join())
+              .page(page), "SearchAuditLogs about {} process instance(s)", keys.size()))
           // sorted by time, so a later entry of the same instance replaces an earlier one
           .forEach(entry -> changeOf(entry).ifPresent(change -> youngest.put(change.processInstanceKey(), change)));
     }
@@ -220,7 +211,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
     final var ids = List.copyOf(scopedBpmnProcessIds);
     final var youngest = new LinkedHashMap<Long, SuspensionChange>();
     allPages(
-        page -> cluster
+        page -> Camunda8Trail.call(cluster
             .client()
             .newAuditLogSearchRequest()
             .filter(filter -> {
@@ -229,9 +220,7 @@ final class Camunda8SuspendedInstances implements Camunda8SuspensionLookups {
               suspensionsOnly(filter, tenantId);
             })
             .sort(sort -> sort.timestamp().asc())
-            .page(page)
-            .send()
-            .join())
+            .page(page), "SearchAuditLogs of BPMN processes {} since {}", ids, since))
         .forEach(entry -> changeOf(entry).ifPresent(change -> youngest.put(change.processInstanceKey(), change)));
     return youngest
         .values()

@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.camunda8.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -46,6 +47,7 @@ import io.vanillabp.cockpit.extension.spi.EventTransaction;
 import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
+import io.vanillabp.cockpit.extension.test.support.WhatVanillaBpLogged;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
 import io.vanillabp.integration.extension.spi.handler.HandlerMultiInstance;
 import io.vanillabp.integration.spi.workflowtask.WorkflowTaskClaims;
@@ -318,6 +320,44 @@ public class Camunda8CockpitJobHandlerTest {
     final var values = asked.userTaskEvents().getFirst().values().orElseThrow();
     // VanillaBP counts rounds from 0, the way Camunda 7 does
     assertEquals(Map.of("Approve", new HandlerMultiInstance("bob", 1, 3)), values.multiInstances());
+
+  }
+
+  @Test
+  @DisplayName("A listener job is followed from the cluster and back, and no line holds what a person sees on the task")
+  public void theTrailOfAJob() {
+
+    try (var log = WhatVanillaBpLogged.withLogback()) {
+      handler.handle(client, aUserTaskJob(ListenerEventType.CREATING));
+
+      // the adapter writes these steps, and each of them once. This extension brings the context
+      final var own = log.trailAbout("action=businesscockpit:PUBLISH_USER_TASK_EVENT");
+      final var steps = log.stepsAbout("action=businesscockpit:PUBLISH_USER_TASK_EVENT");
+      assertEquals("RECEIVED_FROM_BPMS", steps.getFirst(), steps.toString());
+      assertEquals(1, steps.stream().filter("RECEIVED_FROM_BPMS"::equals).count(), steps.toString());
+      assertEquals(1, steps.stream().filter("HANDED_BACK_TO_BPMS"::equals).count(), steps.toString());
+      // a job of 8.8 names no root, so the cluster is asked for it before this end
+      assertEquals(
+          List.of("HANDED_BACK_TO_BPMS", "CALLING_BPMS", "BPMS_ANSWERED"),
+          steps.subList(steps.size() - 3, steps.size()));
+      List
+          .of(
+              "adapter=c8", "workflow.module=cockpit-module", "bpmn.process=CockpitProcess", "workflow.id=12345",
+              "delivery.id=88")
+          .forEach(value -> assertTrue(own.getFirst().contains(value), own.getFirst()));
+      assertTrue(own.getLast().contains("workflow.aggregate.id=4711"), own.getLast());
+      assertEquals(List.of(), log.louderThanDebug());
+      assertFalse(log.everything().toString().contains(ASSIGNEE), log.everything().toString());
+
+      // a report which fails becomes an incident
+      log.forget();
+      final var withoutTheAggregate = aUserTaskJob(ListenerEventType.COMPLETING);
+      when(withoutTheAggregate.getVariablesAsMap()).thenReturn(Map.of());
+      handler.handle(client, withoutTheAggregate);
+      assertTrue(
+          log.trailAbout("HANDED_BACK_TO_BPMS").getFirst().contains("no retries left"),
+          log.trailAbout("").toString());
+    }
 
   }
 

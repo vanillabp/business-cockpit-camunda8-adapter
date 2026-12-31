@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.camunda8;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,6 +40,7 @@ import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.test.support.WhatVanillaBpLogged;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -167,6 +169,9 @@ public class Camunda8SuspensionCheckTest {
 
       questions.add("audit log "
           + processInstanceKeys);
+      if (auditLogFailure != null) {
+        throw auditLogFailure;
+      }
       return auditLog;
 
     }
@@ -332,6 +337,73 @@ public class Camunda8SuspensionCheckTest {
 
     verify(publisher)
         .publishWorkflowSuspension(any(), eq(WorkflowEventKind.SUSPENDED), any(), eq(SUSPENDED_AT), eq(null), any());
+
+  }
+
+  @Test
+  @DisplayName("The missing permission to read the audit log is one warning, and not one per check")
+  public void anUnreadableAuditLogIsWarnedAboutOnce() {
+
+    cluster.auditLogFailure = new IllegalStateException("the words of the cluster");
+    aStartedModule();
+    try (var log = WhatVanillaBpLogged.withLogback()) {
+      for (var minutesAgo = 20; minutesAgo > 17; --minutesAgo) {
+        cluster.suspended.put(INSTANCE, suspended(INSTANCE, NOW.minusMinutes(minutesAgo)));
+        check.check(ADAPTER_ID);
+      }
+      assertEquals(1, log.louderThanDebug().size(), log.louderThanDebug().toString());
+      assertTrue(log.louderThanDebug().getFirst().contains("Allow the client of this adapter to read the audit log"));
+
+      // the warning comes again if the permission is taken away later
+      cluster.auditLogFailure = null;
+      cluster.suspended.put(INSTANCE, suspended(INSTANCE, NOW.minusMinutes(5)));
+      check.check(ADAPTER_ID);
+      cluster.auditLogFailure = new IllegalStateException("the words of the cluster");
+      cluster.suspended.put(INSTANCE, suspended(INSTANCE, NOW.minusMinutes(4)));
+      check.check(ADAPTER_ID);
+      assertEquals(2, log.louderThanDebug().size(), log.louderThanDebug().toString());
+      assertFalse(log.everything().toString().contains("the words of the cluster"), log.everything().toString());
+    }
+
+  }
+
+  @Test
+  @DisplayName("A check is followed step by step, and neither the person nor the value of a variable is named")
+  public void theTrailOfACheck() {
+
+    cluster.suspended.put(INSTANCE, suspended(INSTANCE, SUSPENDED_AT));
+    cluster.auditLog.put(INSTANCE, new SuspensionChange(INSTANCE, true, SUSPENDED_AT, "Jane Doe"));
+    aStartedModule();
+    try (var log = WhatVanillaBpLogged.withLogback()) {
+      check.check(ADAPTER_ID);
+      assertEquals(
+          List
+              .of(
+                  "SUSPENSION_CHECK_STARTED",
+                  "SUSPENSION_FOUND", "SUSPENSION_CHECK_DONE"),
+          log.stepsAbout("adapter=c8"));
+      final var found = log.trailAbout("SUSPENSION_FOUND").getFirst();
+      assertTrue(found.contains("workflow.aggregate.id=4711"), found);
+      assertTrue(found.contains("workflow.id=%d".formatted(INSTANCE)), found);
+
+      log.forget();
+      check.check(ADAPTER_ID);
+      assertEquals(
+          List
+              .of(
+                  "SUSPENSION_CHECK_STARTED", "REPORT_SKIPPED",
+                  "SUSPENSION_CHECK_DONE"),
+          log.stepsAbout("adapter=c8"));
+
+      log.forget();
+      check.reportFoundSuspended(ADAPTER_ID, MODULE_ID, INSTANCE, "4711");
+      assertEquals(
+          List.of("SUSPENSION_FOUND_BY_ADAPTER", "REPORT_SKIPPED"), log.stepsAbout("workflow.id="
+              + INSTANCE));
+
+      assertFalse(log.everything().toString().contains("Jane Doe"), log.everything().toString());
+      assertEquals(List.of(), log.louderThanDebug());
+    }
 
   }
 

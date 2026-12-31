@@ -110,7 +110,8 @@ A search which finds nothing is silence and not an ending. An exporter which run
 writes the searchable storage. So a task or a case born a moment ago is missing from a search in the
 same way as one which ended, and nothing in the bridge can tell the two apart. Every empty
 answer of the three `…OfAggregate` methods therefore carries a line in the log naming both readings,
-which is what [decision 8](./DECISIONS.md) asks for. A report is dropped, a read is answered with
+which is what [decision 8](./DECISIONS.md) asks for. It is a warning where the application itself asks, and a
+debug line while an entry of the outbox waits and asks again. A report is dropped, a read is answered with
 nothing, the cockpit keeps what it stored before, and no task of that case ends because of it. Ends
 reach the cockpit through this extension's own listeners. A user-task id which is no key this cluster
 could ever have handed out is the one clear answer among them: nothing is searched for it, and it

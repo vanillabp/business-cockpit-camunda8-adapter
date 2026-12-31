@@ -250,7 +250,7 @@ public class Camunda8CockpitWorkers {
       builder = builder.tenantId(tenantId);
     }
     logger
-        .info(
+        .debug(
             "Camunda8[{}]: the Business Cockpit opened a worker for '{}' of workflow module '{}', fetching {}",
             cluster.scope().adapterId(), listenerType, workflowModuleId, variables);
     // opened by the adapter, which counts it. The workers of both share the connections of one
@@ -326,7 +326,7 @@ public class Camunda8CockpitWorkers {
     open.removeTheShutdownHook().close();
     close(open.workers());
     logger
-        .info(
+        .debug(
             "Camunda8[{}]: the Business Cockpit closed its {} worker(s) of workflow module '{}'",
             adapterId, open.workers().size(), workflowModuleId);
 

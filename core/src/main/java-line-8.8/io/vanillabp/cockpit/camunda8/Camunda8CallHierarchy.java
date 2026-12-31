@@ -12,6 +12,7 @@ import io.camunda.client.api.response.ActivatedJob;
 import io.camunda.client.api.search.response.ProcessInstanceCallHierarchyEntryResponse;
 import io.camunda.client.api.search.response.UserTask;
 import io.vanillabp.camunda8.client.Camunda8Errors;
+import io.vanillabp.camunda8.client.Camunda8Trail;
 
 /**
  * Which workflow a job belongs to, when the job sits in a called process. This is the 8.8
@@ -209,11 +210,10 @@ final class Camunda8CallHierarchy {
 
     final List<ProcessInstanceCallHierarchyEntryResponse> hierarchy;
     try {
-      hierarchy = cluster
+      hierarchy = Camunda8Trail.call(cluster
           .client()
-          .newProcessInstanceGetCallHierarchyRequest(processInstanceKey)
-          .send()
-          .join();
+          .newProcessInstanceGetCallHierarchyRequest(processInstanceKey), "GetProcessInstanceCallHierarchy {}",
+          processInstanceKey);
     } catch (final RuntimeException e) {
       // the cluster holds no such instance. Asking again is what this is for: the exporter
       // writes the instance a moment after the engine created it
