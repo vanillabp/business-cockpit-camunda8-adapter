@@ -23,6 +23,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -53,6 +55,7 @@ import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
 import io.vanillabp.cockpit.extension.test.support.CockpitServer;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 import io.vanillabp.integration.test.utils.CapturedOutput;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
@@ -1539,9 +1542,15 @@ public class Camunda8CockpitIT {
         theAdapterLeasesItsJobs(),
         "this build activates its jobs without a lease, so the cluster takes the answer of whichever run sends one first");
 
+    // the adapter writes the refused answer as a step of its trail, at DEBUG. This test reads
+    // that line, so the trail is on while the test runs, and only then. The other tests of the
+    // class would print a line for every call to the cluster
+    final var logging = LoggingSystem.get(getClass().getClassLoader());
     waitingWorkflowService.forgetWhatWasReported();
     final var aggregate = aStartedWaitingWorkflowWhoseReportsAreHeld("Leonie");
     try {
+      logging.setLogLevel(DebugTrail.LOGGER_NAME, LogLevel.DEBUG);
+
       // the report of the started case is inside the details provider now, and the lock of its
       // listener job is running out under it
       awaitHeldReports(1, "the details provider to reach the held call");
@@ -1601,6 +1610,8 @@ public class Camunda8CockpitIT {
       // a report which is still waiting would give up a few minutes later and fail its job. That
       // would be an incident in the middle of another test
       waitingWorkflowService.stopHoldingReports();
+      // back to what the configuration says
+      logging.setLogLevel(DebugTrail.LOGGER_NAME, null);
     }
 
   }
