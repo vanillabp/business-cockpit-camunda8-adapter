@@ -413,10 +413,11 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
    * asked about by its key.
    * <p>
    * The dispatch of a changed aggregate or a changed user task asks this way, and it asks again a
-   * little later while the answer is empty. So this is a line at DEBUG, and the extension warns or
-   * says at ERROR when it gives up.
+   * little later while the answer is empty. So this is a line at DEBUG, and the extension says at
+   * ERROR when it gives up. A search of such an entry which finds nothing says the same.
    * <code>BusinessCockpitService.getUserTask</code> reads a task by its key as well, but only after
-   * a search found it. An empty search names both readings in the log itself.
+   * a search found it. Where that search finds nothing, the application is warned
+   * ({@link #sayTheStorageHoldsNoRecord}).
    *
    * @param what What was read, for the message
    */
@@ -626,8 +627,9 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
       final var found = searchUserTasks(
           workflowModuleId, bpmnProcessId, workflowAggregateId, processes, null, true);
       if (found.isEmpty()) {
-        sayTheStorageHoldsNoRecord(
-            "active user tasks", workflowModuleId, bpmnProcessId, workflowAggregateId);
+        sayTheStorageHasNotWritten(
+            "an active user task of aggregate '%s' of '%s/%s'"
+                .formatted(workflowAggregateId, workflowModuleId, bpmnProcessId));
       }
       return found
           .stream()
@@ -647,9 +649,9 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
                         userTaskKey)
                         .ifPresentOrElse(
                             references::add,
-                            () -> sayTheStorageHoldsNoRecord(
-                                "user task '%s'".formatted(userTaskId), workflowModuleId,
-                                bpmnProcessId, workflowAggregateId))));
+                            () -> sayTheStorageHasNotWritten(
+                                "user task '%s' of aggregate '%s'"
+                                    .formatted(userTaskId, workflowAggregateId)))));
     return references;
 
   }
@@ -661,9 +663,41 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
       final String workflowAggregateId,
       final String userTaskId) {
 
+    return userTaskOfAggregate(
+        workflowModuleId, bpmnProcessId, workflowAggregateId, userTaskId,
+        () -> sayTheStorageHasNotWritten(
+            "user task '%s' of aggregate '%s'".formatted(userTaskId, workflowAggregateId)));
+
+  }
+
+  /**
+   * The application asks once and hears nothing but the answer. So an empty one is a warning here, and
+   * not the line at DEBUG which an entry of the outbox gets for each attempt.
+   */
+  @Override
+  public Optional<UserTaskReference> userTaskTheApplicationAsksFor(
+      final String workflowModuleId,
+      final String bpmnProcessId,
+      final String workflowAggregateId,
+      final String userTaskId) {
+
+    return userTaskOfAggregate(
+        workflowModuleId, bpmnProcessId, workflowAggregateId, userTaskId,
+        () -> sayTheStorageHoldsNoRecord(
+            "user task '%s'".formatted(userTaskId), workflowModuleId, bpmnProcessId, workflowAggregateId));
+
+  }
+
+  private Optional<UserTaskReference> userTaskOfAggregate(
+      final String workflowModuleId,
+      final String bpmnProcessId,
+      final String workflowAggregateId,
+      final String userTaskId,
+      final Runnable whereNothingIsFound) {
+
     final var userTaskKey = userTaskKeyOf(userTaskId);
     if (userTaskKey.isEmpty()) {
-      // no key of this cluster, so this is a clear answer and not a silence worth a warning
+      // no key of this cluster, so this is a clear answer and not a silence worth a line
       return Optional.empty();
     }
 
@@ -671,9 +705,7 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
         workflowModuleId, bpmnProcessId, workflowAggregateId,
         processesOfTheCase(workflowModuleId, bpmnProcessId), userTaskKey.get());
     if (found.isEmpty()) {
-      sayTheStorageHoldsNoRecord(
-          "user task '%s'".formatted(userTaskId), workflowModuleId, bpmnProcessId,
-          workflowAggregateId);
+      whereNothingIsFound.run();
     }
     return found;
 
@@ -1161,22 +1193,20 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
   }
 
   /**
-   * Says out loud that a search of one aggregate found nothing, and that this reads two ways.
+   * Warns the application that a search it asked for found nothing, and that this reads two ways.
    * <p>
-   * Both ways into these searches ask about now. A changed user task is searched when the outbox
-   * sends its entry, in a transaction of its own, and only for a task VanillaBP wrote nothing down
-   * about. The searchable storage may not hold that task yet, because the exporter which writes it
-   * runs behind the engine. The extension then asks again a little later, for up to ten minutes,
-   * so this warning can come once per attempt. The application also reads a task through
-   * <code>BusinessCockpitService.getUserTask</code>, where the same lag hides a task which is
-   * wide awake. Waiting for the exporter would hold that web request or business transaction
-   * open, so it does not wait either.
+   * The application reads a task through <code>BusinessCockpitService.getUserTask</code>. The searchable
+   * storage may not hold that task yet, because the exporter which writes it runs behind the engine.
+   * Waiting for the exporter would hold that web request or business transaction open, so nothing
+   * waits.
    * <p>
    * What is left is to say both readings, because nothing here can tell them apart. Decision 8
    * asks for exactly that: an empty result and a line in the log naming what it may mean. The
-   * cockpit keeps what it stored before, a read is answered with nothing, and no task ends because
-   * of it. The start of a workflow and the end of a task are reported by this extension's own
-   * listeners either way. See decision 19 for when these searches run.
+   * application gets nothing, and no task ends because of it.
+   * <p>
+   * An entry of the outbox which waits for the storage searches the same way, for up to ten minutes. It
+   * gets a line at DEBUG per attempt ({@link #sayTheStorageHasNotWritten}), and the extension says at
+   * ERROR when it gives up. See decision 19.
    *
    * @param what What was searched for, for the message
    */
@@ -1188,7 +1218,7 @@ public class Camunda8CockpitBridge implements BusinessCockpitBpmsBridge {
 
     logger
         .warn(
-            "Camunda8[{}]: the Business Cockpit asked about the {} of aggregate '{}' of '{}/{}', and the cluster's searchable storage holds no record of that. There are two readings of this and nothing here can tell them apart. Either there is no such record any more. Or the exporter which writes that storage has not caught up with it yet, which is what a workflow or a task born in the very transaction asking here looks like. So the cockpit was told nothing and keeps showing what it stored before, and no task of this case ends because of it. The start of a workflow and the end of a task are reported by this extension's own listeners anyway, so a call right after starting a workflow is superfluous.",
+            "Camunda8[{}]: the application asked about {} of aggregate '{}' of '{}/{}', and the cluster's searchable storage holds no record of that. There are two readings of this and nothing here can tell them apart. Either there is no such record any more. Or the exporter which writes that storage has not caught up with it yet, which is what a task born a moment ago looks like. So the application gets no task, and no task of this case ends because of it.",
             adapterId(), what, workflowAggregateId, workflowModuleId, bpmnProcessId);
 
   }

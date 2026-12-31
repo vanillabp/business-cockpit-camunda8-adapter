@@ -391,14 +391,14 @@ public class Camunda8SuspensionCheckTest {
       assertEquals(
           List
               .of(
-                  "SUSPENSION_CHECK_STARTED", "NOTHING_TO_REPORT",
+                  "SUSPENSION_CHECK_STARTED", "REPORT_SKIPPED",
                   "SUSPENSION_CHECK_DONE"),
           log.stepsAbout("adapter=c8"));
 
       log.forget();
       check.reportFoundSuspended(ADAPTER_ID, MODULE_ID, INSTANCE, "4711");
       assertEquals(
-          List.of("SUSPENSION_FOUND_BY_ADAPTER", "NOTHING_TO_REPORT"), log.stepsAbout("workflow.id="
+          List.of("SUSPENSION_FOUND_BY_ADAPTER", "REPORT_SKIPPED"), log.stepsAbout("workflow.id="
               + INSTANCE));
 
       assertFalse(log.everything().toString().contains("Jane Doe"), log.everything().toString());

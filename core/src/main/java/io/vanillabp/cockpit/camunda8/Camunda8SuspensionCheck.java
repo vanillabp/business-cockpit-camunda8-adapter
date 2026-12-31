@@ -31,6 +31,7 @@ import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
 import io.vanillabp.integration.spi.observability.DebugTrail;
 import io.vanillabp.integration.spi.observability.LogContext;
 
@@ -334,7 +335,7 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
         if ((before != null) && before.containsKey(processInstanceKey)) {
           // reported already, by a run or by an earlier refusal. An outbox entry which waits
           // ends up here every 30 seconds
-          DebugTrail.step(Camunda8CockpitStep.NOTHING_TO_REPORT, "the suspension was reported before");
+          DebugTrail.step(CockpitStep.REPORT_SKIPPED, "the suspension was reported before");
           return;
         }
         final var processes = processesToAskAbout(adapterId).getOrDefault(scope.tenantId(), Map.of());
@@ -344,7 +345,7 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
           // resumed meanwhile, or the storage does not show it yet. The next run decides
           DebugTrail
               .step(
-                  Camunda8CockpitStep.NOTHING_TO_REPORT,
+                  CockpitStep.REPORT_SKIPPED,
                   "the storage does not show the workflow as suspended. The next check decides");
           return;
         }
@@ -528,7 +529,7 @@ public class Camunda8SuspensionCheck implements AutoCloseable {
     } else {
       DebugTrail
           .step(
-              Camunda8CockpitStep.NOTHING_TO_REPORT,
+              CockpitStep.REPORT_SKIPPED,
               "no workflow was suspended or resumed since the last check, and {} are suspended", now.size());
     }
     // only once everything was reported. A failure leaves the set of the run before, so the next

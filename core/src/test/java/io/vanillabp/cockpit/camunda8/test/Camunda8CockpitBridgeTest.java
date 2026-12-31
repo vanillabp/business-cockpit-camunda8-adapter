@@ -51,6 +51,7 @@ import io.vanillabp.cockpit.camunda8.Camunda8CockpitDeployments.WiredListener;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.test.support.WhatVanillaBpLogged;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
 import io.vanillabp.integration.extension.spi.election.WorkflowStart;
 import io.vanillabp.integration.spi.IdentifierScoping;
@@ -695,11 +696,11 @@ public class Camunda8CockpitBridgeTest {
   }
 
   @Test
-  @DisplayName("A read of one task the storage holds no record of names both readings of it")
+  @DisplayName("The application is warned with both readings where the storage holds no record of the task it asks for")
   public void aReadOfATaskTheStorageDoesNotHoldIsExplained() {
 
     final var found = bridgeSearchingUserTasks(List.of())
-        .userTaskOfAggregate(MODULE_ID, PROCESS_ID, AGGREGATE_ID, USER_TASK_ID);
+        .userTaskTheApplicationAsksFor(MODULE_ID, PROCESS_ID, AGGREGATE_ID, USER_TASK_ID);
 
     assertTrue(found.isEmpty());
     // the answer is empty and the log is where it is explained, which is what decision 8 asks
@@ -713,30 +714,22 @@ public class Camunda8CockpitBridgeTest {
   }
 
   @Test
-  @DisplayName("The active tasks of an aggregate the storage holds none of are explained as well")
-  public void anEmptyListOfActiveTasksIsExplained() {
+  @DisplayName("A search of an entry which waits for the storage says so at DEBUG, and warns on no attempt")
+  public void aSearchOfAWaitingEntryDoesNotWarn() {
 
-    final var found = bridgeSearchingUserTasks(List.of())
-        .userTasksOfAggregate(MODULE_ID, PROCESS_ID, AGGREGATE_ID, List.of());
+    // an entry asks up to 46 times in ten minutes, and the extension says at ERROR when it gives up
+    final var bridge = bridgeSearchingUserTasks(List.of());
+    try (var log = WhatVanillaBpLogged.withLogback()) {
+      assertTrue(bridge.userTaskOfAggregate(MODULE_ID, PROCESS_ID, AGGREGATE_ID, USER_TASK_ID).isEmpty());
+      assertTrue(bridge.userTasksOfAggregate(MODULE_ID, PROCESS_ID, AGGREGATE_ID, List.of()).isEmpty());
+      assertTrue(
+          bridge.userTasksOfAggregate(MODULE_ID, PROCESS_ID, AGGREGATE_ID, List.of(USER_TASK_ID)).isEmpty());
 
-    assertTrue(found.isEmpty());
-    final var said = whatTheBridgeSaid(Level.WARN);
-    assertEquals(1, said.size(), said.toString());
-    assertTrue(said.getFirst().contains("two readings"), said.getFirst());
-
-  }
-
-  @Test
-  @DisplayName("A task named by its id and not held is explained once, not twice")
-  public void aNamedTaskWhichIsMissingIsExplainedOnce() {
-
-    final var found = bridgeSearchingUserTasks(List.of())
-        .userTasksOfAggregate(MODULE_ID, PROCESS_ID, AGGREGATE_ID, List.of(USER_TASK_ID));
-
-    assertTrue(found.isEmpty());
-    // this branch searches instead of going through userTaskOfAggregate, which says the same
-    // thing itself. Going through it would explain every missing task twice
-    assertEquals(1, whatTheBridgeSaid(Level.WARN).size(), whatTheBridgeSaid(Level.WARN).toString());
+      final var said = log.trailAbout("STORAGE_HOLDS_NO_RECORD");
+      assertEquals(3, said.size(), said.toString());
+      said.forEach(line -> assertTrue(line.contains("exporter") && line.contains("removed"), line));
+      assertEquals(List.of(), log.louderThanDebug());
+    }
 
   }
 

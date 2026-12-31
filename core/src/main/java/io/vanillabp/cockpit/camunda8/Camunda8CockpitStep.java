@@ -37,11 +37,6 @@ enum Camunda8CockpitStep implements TrailStep {
   RESUMPTION_FOUND,
 
   /**
-   * Nothing is reported, and the line says why.
-   */
-  NOTHING_TO_REPORT,
-
-  /**
    * The run is over.
    */
   SUSPENSION_CHECK_DONE

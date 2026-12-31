@@ -868,9 +868,10 @@ minutes. After that the extension logs an error and leaves the entry blocked in 
 bridge knows that the cluster removed the history. The
 bridge throws no `PhaseTwoRetryLater` itself. An empty answer at the dispatch is what tells the
 extension to try again, and the window is the extension's. A read by key which finds no record is said
-with a debug line, not with a warning. The extension says it once at the first attempt and once more
-where it gives up, so a warning per attempt would only repeat it. A search which finds nothing still
-warns and names both readings of an empty answer, as decision 8 asks for.
+with a debug line, not with a warning. The extension says so at DEBUG on every attempt, and at ERROR
+where it gives up, so a warning here would only repeat it. A search which finds nothing says the same
+at DEBUG while an entry waits. It warns and names both readings of an empty answer only where the
+application itself asks, as decision 8 asks for.
 
 `prefilledWorkflowDetails` reads nothing for a reference which names its version. The version is the
 one of the reference, which is the one that picked the details provider. The business id is the
@@ -929,9 +930,9 @@ task of a called process. That is the workflow a listener job reports for the ta
 sub-workflow `prefilledUserTaskDetails` reports for a called process stays the same.
 
 A read of one task by its key which finds no record is said with a debug line, as for a workflow. The
-searches `userTasksOfAggregate` and `userTaskOfAggregate` still warn where they find
-nothing, with both readings, as decision 8 asks for. At the dispatch that may be a warning per
-attempt. `BusinessCockpitService.getUserTask` reads a task by its key only after a search found it.
+searches `userTasksOfAggregate` and `userTaskOfAggregate` say so with a debug line as well, with both
+readings. Only a question of the application itself warns where it finds nothing, as decision 8 asks
+for. `BusinessCockpitService.getUserTask` reads a task by its key only after a search found it.
 
 #### What was weighed and not taken
 
